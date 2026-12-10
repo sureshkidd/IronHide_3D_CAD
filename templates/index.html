@@ -3,202 +3,469 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime - Transformer Design Predictor</title>
+  <title>Optimus Prime — Transformer Design Predictor (v4.4)</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: #f0f2f5;
-      color: #1a1a2e;
-      min-height: 100vh;
+    :root {
+      --navy-950: #091930;
+      --navy-900: #0f172a;
+      --slate-800: #1e293b;
+      --slate-700: #334155;
+      --slate-500: #64748b;
+      --slate-300: #cbd5e1;
+      --slate-200: #e2e8f0;
+      --slate-100: #f1f5f9;
+      --slate-50:  #f8fafc;
+      --blue-600:  #2563eb;
+      --blue-700:  #1d4ed8;
+      --cyan-400:  #38bdf8;
+      --green-600: #16a34a;
+      --green-700: #15803d;
+      --amber-600: #d97706;
+      --red-600:   #dc2626;
+      --card-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
     }
 
-    header {
-      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #eef2f6;
+      color: var(--navy-900);
+    }
+
+    /* ── Top Brand Header ── */
+    header.app-header {
+      background: linear-gradient(135deg, var(--navy-950) 0%, var(--navy-900) 100%);
       color: #fff;
-      padding: 1.2rem 2rem;
+      padding: .85rem 1.4rem;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 1rem;
-      box-shadow: 0 2px 12px rgba(0,0,0,.35);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
     }
-    header svg { flex-shrink: 0; }
-    header h1  { font-size: 1.3rem; font-weight: 700; letter-spacing: .3px; }
-    header p   { font-size: .8rem; opacity: .75; margin-top: .15rem; }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: .8rem;
+    }
+    .brand-left h1 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: .2px;
+      color: #f8fafc;
+    }
+    .brand-left p {
+      font-size: .76rem;
+      color: #94a3b8;
+      margin-top: .12rem;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0;
+      font-size: .74rem;
+      font-weight: 600;
+      padding: .32rem .7rem;
+      border-radius: 999px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+    .status-dot.loading { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
 
-    main {
-      max-width: 1280px;
-      margin: 1.75rem auto;
-      padding: 0 1.25rem 3rem;
+    /* ── Main 2-Column Workspace ── */
+    .workspace {
       display: grid;
-      grid-template-columns: 460px 1fr;
-      gap: 1.5rem;
+      grid-template-columns: 385px 1fr;
+      gap: 1.15rem;
+      padding: 1.1rem 1.3rem;
+      max-width: 1760px;
+      margin: 0 auto;
       align-items: start;
     }
-    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+    @media (max-width: 1120px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .left-col {
+      display: flex;
+      flex-direction: column;
+      gap: .95rem;
+    }
 
     .card {
       background: #fff;
+      border: 1px solid var(--slate-200);
       border-radius: 12px;
-      padding: 1.3rem 1.5rem;
-      box-shadow: 0 2px 10px rgba(0,0,0,.07);
+      padding: 1rem 1.1rem;
+      box-shadow: var(--card-shadow);
     }
-    .card-header {
+    .card-title {
+      font-size: .75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .65px;
+      color: var(--navy-950);
+      margin-bottom: .75rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
+    }
+
+    /* Quick Presets */
+    .preset-row {
+      display: flex;
       flex-wrap: wrap;
-      gap: .6rem;
-      border-bottom: 2px solid #e8ecf0;
-      padding-bottom: .55rem;
-      margin-bottom: 1rem;
+      gap: .42rem;
     }
-    .card-header h2 { border-bottom: none; padding-bottom: 0; margin-bottom: 0; }
-    .card h2 {
-      font-size: .86rem;
-      text-transform: uppercase;
-      letter-spacing: .8px;
-      color: #0f3460;
-      border-bottom: 2px solid #e8ecf0;
-      padding-bottom: .55rem;
-      margin-bottom: 1rem;
+    .preset-btn {
+      padding: .34rem .74rem;
+      border-radius: 999px;
+      border: 1px solid var(--slate-300);
+      background: #fff;
+      color: var(--navy-900);
+      font-size: .78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .15s ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--blue-600);
+      color: var(--blue-600);
+      background: #eff6ff;
+    }
+    .preset-btn.active {
+      background: var(--navy-950);
+      border-color: var(--navy-950);
+      color: #fff;
     }
 
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem 1rem; }
-    @media (max-width: 540px) { .form-grid { grid-template-columns: 1fr; } }
-
-    .field { display: flex; flex-direction: column; gap: .25rem; }
-    .field label { font-size: .76rem; font-weight: 600; color: #444; display: flex; align-items: center; gap: .3rem; }
-    .field label .unit { font-weight: 400; color: #888; font-size: .71rem; }
+    /* Form Grid */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .65rem .75rem;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: .25rem;
+    }
+    .field.full { grid-column: 1 / -1; }
+    .field label {
+      font-size: .73rem;
+      font-weight: 600;
+      color: var(--slate-700);
+    }
+    .field label .unit {
+      color: var(--slate-500);
+      font-weight: 500;
+      font-size: .69rem;
+    }
     .field input, .field select {
-      height: 34px;
-      border: 1px solid #d0d5dd;
+      height: 35px;
+      border: 1px solid var(--slate-300);
       border-radius: 7px;
-      padding: 0 .55rem;
-      font-size: .83rem;
-      color: #1a1a2e;
-      background: #fafbfc;
+      background: var(--slate-50);
+      color: var(--navy-900);
+      font-size: .82rem;
+      font-weight: 600;
+      padding: 0 .6rem;
       outline: none;
-      transition: border-color .18s, box-shadow .18s;
+      transition: border-color .15s, background .15s;
     }
     .field input:focus, .field select:focus {
-      border-color: #0f3460;
-      box-shadow: 0 0 0 3px rgba(15,52,96,.12);
+      border-color: var(--blue-600);
       background: #fff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
     }
-    .field input.error { border-color: #e74c3c; }
 
-    .bounds-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-    .auto-toggle { display: inline-flex; align-items: center; gap: .3rem; font-size: .73rem; color: #555; cursor: pointer; }
-
-    .secondary-btn {
-      padding: .26rem .65rem;
-      border: 1.5px solid #1a6bb5;
-      border-radius: 6px;
-      background: #f0f6fc;
-      color: #0f3460;
-      font-size: .74rem;
-      font-weight: 600;
+    details.rates-box {
+      border-top: 1px solid var(--slate-200);
+      margin-top: .75rem;
+      padding-top: .65rem;
+    }
+    details.rates-box summary {
+      font-size: .73rem;
+      font-weight: 700;
+      color: var(--blue-700);
       cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: .3rem;
+      user-select: none;
+      margin-bottom: .55rem;
     }
-    .secondary-btn:hover { background: #1a6bb5; color: #fff; }
-    .secondary-btn:disabled { opacity: .5; cursor: not-allowed; }
 
-    #submitBtn {
-      display: block;
+    .predict-btn {
       width: 100%;
-      margin-top: 1.2rem;
-      padding: .75rem;
-      background: linear-gradient(135deg, #0f3460, #1a6bb5);
-      color: #fff;
+      height: 42px;
+      margin-top: .85rem;
       border: none;
       border-radius: 9px;
-      font-size: .96rem;
-      font-weight: 700;
+      background: linear-gradient(135deg, var(--blue-700) 0%, var(--blue-600) 100%);
+      color: #fff;
+      font-size: .88rem;
+      font-weight: 800;
+      letter-spacing: .2px;
       cursor: pointer;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.28);
+      transition: transform .1s ease, box-shadow .15s ease;
     }
-    #submitBtn:hover { opacity: .92; }
-    #submitBtn:disabled { opacity: .55; cursor: not-allowed; }
+    .predict-btn:hover {
+      box-shadow: 0 6px 16px rgba(29, 78, 216, 0.36);
+    }
+    .predict-btn:active { transform: translateY(1px); }
+    .predict-btn:disabled { opacity: .65; cursor: not-allowed; }
 
-    .download-btn {
+    /* ── Right Column: Results & 3D CAD Workspace ── */
+    #results {
+      background: #fff;
+      border: 1px solid var(--slate-200);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+      box-shadow: var(--card-shadow);
+      min-height: 780px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .results-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .65rem;
+      padding-bottom: .75rem;
+      border-bottom: 1px solid var(--slate-200);
+    }
+    .results-topbar h2 {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--navy-950);
+    }
+    .pdf-btn {
       display: inline-flex;
       align-items: center;
-      gap: .45rem;
-      padding: .5rem 1rem;
-      background: #16a34a;
-      color: #fff;
+      gap: .4rem;
+      padding: .46rem .92rem;
+      border-radius: 8px;
       border: none;
-      border-radius: 8px;
-      font-size: .84rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background .15s;
-    }
-    .download-btn:hover { background: #15803d; }
-    .download-btn:disabled { opacity: .55; cursor: not-allowed; }
-
-    .status-note { font-size: .74rem; color: #1a6bb5; margin-top: .45rem; min-height: 1em; }
-
-    #spinner { display: none; text-align: center; padding: 3rem 0; }
-    .spinner-ring {
-      display: inline-block;
-      width: 46px; height: 46px;
-      border: 4px solid #e0e7ef;
-      border-top-color: #0f3460;
-      border-radius: 50%;
-      animation: spin .75s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    #results { display: none; }
-
-    .sheet-toolbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: .75rem;
-      margin-bottom: .75rem;
-    }
-    .sheet-toolbar h3 { font-size: .95rem; color: #0f3460; }
-
-    .view-tabs {
-      display: flex;
-      align-items: center;
-      gap: .5rem;
-      flex-wrap: wrap;
-      margin-bottom: .85rem;
-    }
-    .tab-btn {
-      padding: .42rem .9rem;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 8px;
-      background: #fff;
-      color: #334155;
+      background: var(--green-600);
+      color: #fff;
       font-size: .8rem;
       font-weight: 700;
       cursor: pointer;
-      transition: all .15s;
+      box-shadow: 0 2px 8px rgba(22, 163, 74, 0.25);
     }
-    .tab-btn:hover { border-color: #0f3460; color: #0f3460; }
+    .pdf-btn:hover { background: var(--green-700); }
+    .pdf-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+    /* View Tabs */
+    .view-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .5rem;
+      padding: .75rem 0;
+    }
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      padding: .44rem .88rem;
+      border-radius: 8px;
+      border: 1px solid var(--slate-300);
+      background: #fff;
+      color: var(--slate-700);
+      font-size: .8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .15s ease;
+    }
+    .tab-btn:hover { background: var(--slate-100); color: var(--navy-900); }
     .tab-btn.active {
-      background: #0f3460;
-      border-color: #0f3460;
+      background: var(--navy-950);
+      border-color: var(--navy-950);
       color: #fff;
     }
+    .secondary-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: .32rem;
+      padding: .4rem .78rem;
+      border-radius: 8px;
+      border: 1px solid var(--slate-300);
+      background: var(--slate-50);
+      color: var(--navy-900);
+      font-size: .77rem;
+      font-weight: 700;
+      text-decoration: none;
+      margin-left: auto;
+    }
+    .secondary-btn:hover {
+      background: #eff6ff;
+      border-color: var(--blue-600);
+      color: var(--blue-700);
+    }
 
-    #viewer3dPane {
-      display: none;
-      border: 1px solid #cbd5e1;
+    /* ── Design Sheet Pane ── */
+    #sheetPane {
+      display: block;
+    }
+    .design-sheet {
+      border: 1px solid var(--slate-300);
       border-radius: 10px;
       overflow: hidden;
-      height: 690px;
+      background: #fff;
+    }
+    .sheet-banner {
+      background: var(--navy-950);
+      color: #fff;
+      padding: .85rem 1.1rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: .75rem;
+    }
+    .sheet-banner h3 {
+      font-size: .98rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .sheet-banner .sub {
+      font-size: .75rem;
+      color: var(--cyan-400);
+      margin-top: .15rem;
+      font-weight: 600;
+    }
+    .sheet-meta {
+      text-align: right;
+      font-size: .74rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .sheet-meta strong { color: #fff; }
+
+    /* KPI Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: .65rem;
+      padding: .85rem 1rem;
+      background: var(--slate-50);
+      border-bottom: 1px solid var(--slate-200);
+    }
+    @media (max-width: 780px) {
+      .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kpi-card {
+      background: #fff;
+      border: 1px solid var(--slate-200);
+      border-radius: 8px;
+      padding: .6rem .75rem;
+    }
+    .kpi-card .k {
+      font-size: .68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--slate-500);
+      letter-spacing: .4px;
+    }
+    .kpi-card .v {
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--navy-950);
+      margin-top: .2rem;
+    }
+    .kpi-card .s {
+      font-size: .7rem;
+      color: var(--blue-700);
+      font-weight: 600;
+      margin-top: .12rem;
+    }
+
+    /* Spec Sections */
+    .sheet-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .9rem;
+      padding: .95rem 1rem;
+    }
+    @media (max-width: 900px) {
+      .sheet-grid { grid-template-columns: 1fr; }
+    }
+    .spec-box {
+      border: 1px solid var(--slate-200);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .spec-box.full { grid-column: 1 / -1; }
+    .spec-box-head {
+      background: var(--slate-100);
+      padding: .45rem .75rem;
+      font-size: .74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--navy-950);
+      border-bottom: 1px solid var(--slate-200);
+    }
+    .spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .79rem;
+    }
+    .spec-table td, .spec-table th {
+      padding: .42rem .75rem;
+      border-bottom: 1px solid var(--slate-100);
+    }
+    .spec-table tr:last-child td { border-bottom: none; }
+    .spec-table td.lbl { color: var(--slate-700); font-weight: 500; }
+    .spec-table td.val { text-align: right; font-weight: 700; color: var(--navy-900); }
+    .spec-table th {
+      text-align: right;
+      font-size: .71rem;
+      text-transform: uppercase;
+      color: var(--slate-500);
+      background: var(--slate-50);
+    }
+    .spec-table th:first-child { text-align: left; }
+    .spec-table tr.total-row {
+      background: #eff6ff;
+      font-weight: 800;
+    }
+    .spec-table tr.total-row td {
+      color: var(--navy-950);
+      border-top: 1px solid #bfdbfe;
+    }
+
+    .badge-ok {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: .69rem;
+      font-weight: 800;
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    /* ── Interactive 3D CAD Pane ── */
+    #viewer3dPane {
+      display: none;
+      width: 100%;
+      height: 700px;
+      border: 1px solid var(--slate-300);
+      border-radius: 10px;
+      overflow: hidden;
       background: #0f172a;
-      box-shadow: 0 4px 16px rgba(15,52,96,.12);
     }
     #viewer3dFrame {
       width: 100%;
@@ -207,906 +474,739 @@
       display: block;
     }
 
-    .design-sheet {
-      background: #fff;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      overflow: hidden;
-      box-shadow: 0 4px 16px rgba(15,52,96,.08);
-    }
-    .sheet-banner {
-      background: linear-gradient(135deg, #0f3460 0%, #1a6bb5 100%);
-      color: #fff;
-      padding: 1rem 1.25rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: .75rem;
-    }
-    .sheet-brand {
-      display: flex;
-      align-items: center;
-      gap: .75rem;
-    }
-    .sheet-brand svg { flex-shrink: 0; }
-    .sheet-banner .title { font-size: 1.02rem; font-weight: 800; letter-spacing: .25px; }
-    .sheet-banner .sub   { font-size: .78rem; opacity: .88; margin-top: .2rem; }
-    .sheet-banner .cost-main { font-size: 1.5rem; font-weight: 800; text-align: right; }
-    .sheet-banner .cost-sub  { font-size: .82rem; opacity: .9; text-align: right; }
-
-    .sheet-body { padding: 1rem 1.15rem 1.25rem; }
-
-    .sheet-sec {
-      background: #0f3460;
-      color: #fff;
-      font-size: .74rem;
-      font-weight: 700;
-      letter-spacing: .6px;
-      text-transform: uppercase;
-      padding: .35rem .6rem;
-      margin-top: .9rem;
-      border-radius: 4px 4px 0 0;
-    }
-    .sheet-sec:first-child { margin-top: 0; }
-
-    .kv-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: .78rem;
-      border: 1px solid #cbd5e1;
-    }
-    .kv-table td, .kv-table th {
-      border: 1px solid #d8e1ec;
-      padding: .34rem .48rem;
-      vertical-align: middle;
-    }
-    .kv-table .k { background: #f0f4f9; color: #0f3460; font-weight: 700; white-space: nowrap; }
-    .kv-table .v { color: #1e293b; font-weight: 600; }
-
-    .summary-strip-wrap { overflow-x: auto; }
-    .summary-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: .74rem;
-      border: 1px solid #cbd5e1;
-    }
-    .summary-table th {
-      background: #f0f4f9;
-      color: #0f3460;
-      font-weight: 700;
-      padding: .35rem;
-      border: 1px solid #d8e1ec;
-      text-align: center;
-      white-space: nowrap;
-    }
-    .summary-table td {
-      padding: .4rem .35rem;
-      border: 1px solid #d8e1ec;
-      text-align: center;
-      font-weight: 700;
-      color: #0f3460;
-    }
-
-    #warningBox {
+    .alert-banner {
       display: none;
-      background: #fff8e1;
-      border-left: 4px solid #f59e0b;
-      border-radius: 6px;
-      padding: .75rem .9rem;
-      margin-top: .9rem;
+      margin-bottom: .75rem;
+      padding: .6rem .85rem;
+      border-radius: 8px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
       font-size: .79rem;
-      color: #78350f;
-    }
-    #warningBox ul { margin: .35rem 0 0 1.15rem; }
-    #warningBox li { margin-bottom: .15rem; }
-
-    #errorBox {
-      display: none;
-      background: #fdf0f0;
-      border-left: 4px solid #e74c3c;
-      border-radius: 7px;
-      padding: .85rem 1rem;
-      margin-top: .8rem;
-      font-size: .83rem;
-      color: #922b21;
-    }
-
-    .presets { display: flex; flex-wrap: wrap; gap: .45rem; }
-    .preset-btn {
-      padding: .28rem .68rem;
-      border: 1.5px solid #0f3460;
-      border-radius: 20px;
-      background: transparent;
-      color: #0f3460;
-      font-size: .76rem;
       font-weight: 600;
-      cursor: pointer;
     }
-    .preset-btn:hover { background: #0f3460; color: #fff; }
-
-    footer { text-align: center; font-size: .74rem; color: #94a3b8; padding: 1rem 0 2rem; }
+    .alert-banner.visible { display: block; }
   </style>
 </head>
 <body>
-
-<header>
-  <!-- Vector Optimus Prime Head Logo -->
-  <svg width="42" height="42" viewBox="0 0 40 40" fill="none" aria-label="Optimus Prime Logo">
-    <polygon points="4,25 4,8 8,5 9.5,12 9.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
-    <polygon points="36,25 36,8 32,5 30.5,12 30.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
-    <polygon points="9,27 9,10 14,5 26,5 31,10 31,27 27,32 13,32" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>
-    <polygon points="16.8,13 15.8,1.8 24.2,1.8 23.2,13" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
-    <polygon points="18.5,12 18,3.4 22,3.4 21.5,12" fill="#E2E8F0"/>
-    <polygon points="11,14.2 20,16.2 29,14.2 28,11.5 20,13.2 12,11.5" fill="#60A5FA"/>
-    <polygon points="11,20 29,20 29,14.4 20,16.2 11,14.4" fill="#091930"/>
-    <polygon points="12.4,17.9 18.2,18.6 18.2,16.6 12.4,15.8" fill="#38BDF8"/>
-    <polygon points="27.6,17.9 21.8,18.6 21.8,16.6 27.6,15.8" fill="#38BDF8"/>
-    <polygon points="18.6,20.2 21.4,20.2 21,15.4 19,15.4" fill="#CBD5E1"/>
-    <rect x="9.2" y="23" width="2.1" height="5.8" fill="#64748B"/>
-    <rect x="28.7" y="23" width="2.1" height="5.8" fill="#64748B"/>
-    <polygon points="11,20.4 20,18.8 29,20.4 27.4,30.5 20,33.8 12.6,30.5" fill="#E2E8F0" stroke="#64748B" stroke-width="0.6"/>
-    <polygon points="20,18.8 29,20.4 27.4,30.5 20,33.8" fill="#CBD5E1"/>
-    <line x1="20" y1="19" x2="20" y2="33.5" stroke="#64748B" stroke-width="0.7"/>
-    <line x1="13.2" y1="23.6" x2="18.4" y2="22.8" stroke="#64748B" stroke-width="0.65"/>
-    <line x1="13.8" y1="26.6" x2="18.4" y2="25.8" stroke="#64748B" stroke-width="0.65"/>
-    <line x1="26.8" y1="23.6" x2="21.6" y2="22.8" stroke="#64748B" stroke-width="0.65"/>
-    <line x1="26.2" y1="26.6" x2="21.6" y2="25.8" stroke="#64748B" stroke-width="0.65"/>
-    <polygon points="15.4,33.6 24.6,33.6 23,36.4 17,36.4" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
-  </svg>
-  <div>
-    <h1>Optimus Prime - Transformer Design Predictor</h1>
-    <p>MLP + XGBoost Hybrid v4.4 · Instant Engineering Spec Sheet, Interactive 3D CAD &amp; Downloadable 2-Page PDF</p>
-  </div>
-</header>
-
-<main>
-  <!-- ── LEFT: Inputs ── -->
-  <div>
-    <div class="card">
-      <h2>Quick Presets</h2>
-      <div class="presets">
-        <button class="preset-btn" onclick="loadPreset('200kva')">200 kVA</button>
-        <button class="preset-btn" onclick="loadPreset('1mva')">1 MVA</button>
-        <button class="preset-btn" onclick="loadPreset('10mva')">10 MVA</button>
-        <button class="preset-btn" onclick="loadPreset('25mva')">25 MVA</button>
-        <button class="preset-btn" onclick="loadPreset('80mva')">80 MVA</button>
+  <header class="app-header">
+    <div class="brand-left">
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <polygon points="4,25 4,8 8,5 9.5,12 9.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
+        <polygon points="36,25 36,8 32,5 30.5,12 30.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
+        <polygon points="9,27 9,10 14,5 26,5 31,10 31,27 27,32 13,32" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>
+        <polygon points="16.8,13 15.8,1.8 24.2,1.8 23.2,13" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
+        <polygon points="18.5,12 18,3.4 22,3.4 21.5,12" fill="#E2E8F0"/>
+        <polygon points="11,20 29,20 29,14.4 20,16.2 11,14.4" fill="#091930"/>
+        <polygon points="12.4,17.9 18.2,18.6 18.2,16.6 12.4,15.8" fill="#38BDF8"/>
+        <polygon points="27.6,17.9 21.8,18.6 21.8,16.6 27.6,15.8" fill="#38BDF8"/>
+        <polygon points="11,20.4 20,18.8 29,20.4 27.4,30.5 20,33.8 12.6,30.5" fill="#E2E8F0" stroke="#64748B" stroke-width="0.6"/>
+        <polygon points="15.4,33.6 24.6,33.6 23,36.4 17,36.4" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
+      </svg>
+      <div>
+        <h1>Optimus Prime - Transformer Design Predictor</h1>
+        <p>MLP + XGBoost Hybrid v4.4 · Instant Engineering Spec Sheet, Interactive 3D CAD &amp; Downloadable 2-Page PDF</p>
       </div>
     </div>
+    <div class="status-badge">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">v4.4 Engine Ready</span>
+    </div>
+  </header>
 
-    <div class="card" style="margin-top:1rem">
-      <h2>Document Header (For PDF)</h2>
-      <div class="form-grid">
-        <div class="field">
-          <label>Plant / Subtitle (Optional)</label>
-          <input type="text" id="Company_Name" value="Optimus Prime - Transformer Design Predictor" />
+  <main class="workspace">
+    <!-- ── LEFT COLUMN: INPUTS ── -->
+    <div class="left-col">
+      <section class="card">
+        <div class="card-title">Quick Presets</div>
+        <div class="preset-row" id="presetRow">
+          <button type="button" class="preset-btn" data-preset="200kva">200 kVA</button>
+          <button type="button" class="preset-btn" data-preset="1mva">1 MVA</button>
+          <button type="button" class="preset-btn active" data-preset="10mva">10 MVA</button>
+          <button type="button" class="preset-btn" data-preset="25mva">25 MVA</button>
+          <button type="button" class="preset-btn" data-preset="80mva">80 MVA</button>
         </div>
-        <div class="field">
-          <label>Customer</label>
-          <input type="text" id="Customer" value="Karnataka" />
+      </section>
+
+      <section class="card">
+        <div class="card-title">Document Header (For PDF &amp; CAD)</div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="Plant_Subtitle">Plant / Subtitle <span class="unit">(Optional)</span></label>
+            <input id="Plant_Subtitle" type="text" value="Optimus Prime - Transformer Design Unit" />
+          </div>
+          <div class="field">
+            <label for="Customer">Customer</label>
+            <input id="Customer" type="text" value="Karnataka Power Utility" />
+          </div>
+          <div class="field">
+            <label for="Work_Order">Work Order / Ref</label>
+            <input id="Work_Order" type="text" value="W-SO159" />
+          </div>
+          <div class="field">
+            <label for="Designed_By">Designed By</label>
+            <input id="Designed_By" type="text" value="Optimus Prime AI" />
+          </div>
         </div>
-        <div class="field">
-          <label>Work Order / Ref</label>
-          <input type="text" id="Work_Order" value="W-SO159" />
-        </div>
-        <div class="field">
-          <label>Designed By</label>
-          <input type="text" id="Designed_By" value="Optimus Prime AI" />
-        </div>
-      </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">Electrical Specification</div>
+        <form id="designForm">
+          <div class="form-grid">
+            <div class="field">
+              <label for="Rating">Rating <span class="unit">kVA</span></label>
+              <input id="Rating" type="number" step="any" value="10000" required />
+            </div>
+            <div class="field">
+              <label for="HV_Line_Voltage">HV Line Voltage <span class="unit">V</span></label>
+              <input id="HV_Line_Voltage" type="number" step="any" value="66000" required />
+            </div>
+            <div class="field">
+              <label for="LV_Line_Voltage">LV Line Voltage <span class="unit">V</span></label>
+              <input id="LV_Line_Voltage" type="number" step="any" value="660" required />
+            </div>
+            <div class="field">
+              <label for="Frequency">Frequency <span class="unit">Hz</span></label>
+              <select id="Frequency">
+                <option value="50" selected>50 Hz</option>
+                <option value="60">60 Hz</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="Standard_BIL">Standard BIL <span class="unit">kV</span></label>
+              <input id="Standard_BIL" type="number" step="any" value="325" required />
+            </div>
+            <div class="field">
+              <label for="Vector_Group">Vector Group</label>
+              <select id="Vector_Group">
+                <option value="YNd11">YNd11</option>
+                <option value="Dyn11">Dyn11</option>
+                <option value="Dyn1">Dyn1</option>
+                <option value="Dy11y11" selected>Dy11y11</option>
+                <option value="YNyn0">YNyn0</option>
+                <option value="Dzn0">Dzn0</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="Cooling_Type">Cooling Type</label>
+              <select id="Cooling_Type">
+                <option value="ONAN">ONAN</option>
+                <option value="ONAF">ONAF</option>
+                <option value="OFAF" selected>OFAF</option>
+                <option value="ODAF">ODAF</option>
+                <option value="KNAN">KNAN</option>
+                <option value="KNAF">KNAF</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="Conductor_Material">Conductor Material</label>
+              <select id="Conductor_Material">
+                <option value="Cu" selected>Copper (Cu)</option>
+                <option value="Al">Aluminium (Al)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="Core_Grade">Core Grade</label>
+              <select id="Core_Grade">
+                <option value="M4">M4</option>
+                <option value="Hi-B">Hi-B</option>
+                <option value="ZDKH" selected>ZDKH</option>
+                <option value="M5">M5</option>
+                <option value="M6">M6</option>
+                <option value="AMST">AMST</option>
+                <option value="NL-M4">NL-M4</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="Phase">Phases</label>
+              <select id="Phase">
+                <option value="3" selected>3-Phase</option>
+                <option value="1">1-Phase</option>
+              </select>
+            </div>
+          </div>
+
+          <details class="rates-box">
+            <summary>Runtime Material Rates (₹ / kg — Decoupled Cost Input)</summary>
+            <div class="form-grid">
+              <div class="field">
+                <label for="Rate_CRGO">CRGO Steel <span class="unit">₹/kg</span></label>
+                <input id="Rate_CRGO" type="number" step="any" value="245" />
+              </div>
+              <div class="field">
+                <label for="Rate_Cu">Copper <span class="unit">₹/kg</span></label>
+                <input id="Rate_Cu" type="number" step="any" value="890" />
+              </div>
+              <div class="field">
+                <label for="Rate_Al">Aluminium <span class="unit">₹/kg</span></label>
+                <input id="Rate_Al" type="number" step="any" value="310" />
+              </div>
+              <div class="field">
+                <label for="Rate_Oil">Transformer Oil <span class="unit">₹/kg</span></label>
+                <input id="Rate_Oil" type="number" step="any" value="115" />
+              </div>
+              <div class="field">
+                <label for="Rate_Tank_MS">MS Tank Steel <span class="unit">₹/kg</span></label>
+                <input id="Rate_Tank_MS" type="number" step="any" value="95" />
+              </div>
+              <div class="field">
+                <label for="Rate_Insulation">Insulation <span class="unit">₹/kg</span></label>
+                <input id="Rate_Insulation" type="number" step="any" value="220" />
+              </div>
+            </div>
+          </details>
+
+          <button type="submit" class="predict-btn" id="predictBtn">⚡ Generate Design &amp; Cost Prediction</button>
+        </form>
+      </section>
     </div>
 
-    <div class="card" style="margin-top:1rem">
-      <h2>Electrical Specification</h2>
-      <div class="form-grid">
-        <div class="field">
-          <label>Rating <span class="unit">kVA</span></label>
-          <input type="number" id="Rating" min="25" max="150000" step="any" placeholder="e.g. 200" required />
-        </div>
-        <div class="field">
-          <label>HV Line Voltage <span class="unit">V</span></label>
-          <input type="number" id="HV_Line_Voltage" step="any" placeholder="e.g. 11000" required />
-        </div>
-        <div class="field">
-          <label>LV Line Voltage <span class="unit">V</span></label>
-          <input type="number" id="LV_Line_Voltage" step="any" placeholder="e.g. 433" required />
-        </div>
-        <div class="field">
-          <label>Frequency <span class="unit">Hz</span></label>
-          <select id="Frequency">
-            <option value="50">50 Hz</option>
-            <option value="60">60 Hz</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Vector Group</label>
-          <select id="Vector_Group">
-            <option>Dyn11</option>
-            <option>Dyn1</option>
-            <option>Dy11y11</option>
-            <option>Dzn0</option>
-            <option>YNd11</option>
-            <option>YNyn0</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>% Impedance</label>
-          <input type="number" id="Target_Pct_Impedance" step="any" placeholder="e.g. 4.5" required />
-        </div>
-        <div class="field">
-          <label>Cooling Type</label>
-          <select id="Cooling_Type">
-            <option>ONAN</option>
-            <option>ONAF</option>
-            <option>OFAF</option>
-            <option>ODAF</option>
-            <option>KNAN</option>
-            <option>KNAF</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Standard BIL <span class="unit">kV</span></label>
-          <input type="number" id="Standard_BIL" list="bilOptions" step="any" placeholder="e.g. 95" required />
-          <datalist id="bilOptions">
-            <option value="75"></option><option value="95"></option><option value="125"></option>
-            <option value="150"></option><option value="170"></option><option value="200"></option>
-            <option value="250"></option><option value="325"></option><option value="450"></option>
-            <option value="550"></option><option value="650"></option><option value="950"></option>
-            <option value="1050"></option><option value="1425"></option><option value="1550"></option>
-          </datalist>
-        </div>
-        <div class="field">
-          <label>Conductor Material</label>
-          <select id="Conductor_Material">
-            <option>Cu</option>
-            <option>Al</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Core Grade</label>
-          <select id="Core_Grade">
-            <option>Hi-B</option>
-            <option>AMST</option>
-            <option>M4</option>
-            <option>M5</option>
-            <option>M6</option>
-            <option>NL-M4</option>
-            <option>ZDKH</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Max Flux Density <span class="unit">T</span></label>
-          <input type="number" id="Max_Flux_Density_max" step="any" placeholder="e.g. 1.65" required />
-        </div>
-        <div class="field">
-          <label>Capitalisation</label>
-          <select id="Capitalization">
-            <option value="0">No (0)</option>
-            <option value="1">Yes (1)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>No-Load Loss <span class="unit">W</span></label>
-          <input type="number" id="No_Load_Loss" step="any" placeholder="e.g. 411" required />
-        </div>
-        <div class="field">
-          <label>Load Loss <span class="unit">W</span></label>
-          <input type="number" id="Load_Loss" step="any" placeholder="e.g. 1776" required />
-        </div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:1rem">
-      <h2>Material Rates <span style="font-weight:400;font-size:.76rem;color:#888">(INR)</span></h2>
-      <div class="form-grid">
-        <div class="field"><label>Core Steel <span class="unit">INR/kg</span></label><input type="number" id="AMTSA1" step="any" required /></div>
-        <div class="field"><label>LV Cond. Al <span class="unit">INR/kg</span></label><input type="number" id="LV_Strip_Al_SE" step="any" required /></div>
-        <div class="field"><label>LV Cond. Cu <span class="unit">INR/kg</span></label><input type="number" id="LV_Strip_Cu_SE" step="any" required /></div>
-        <div class="field"><label>HV Cond. Cu <span class="unit">INR/kg</span></label><input type="number" id="HV_Wire_Cu_SE" step="any" required /></div>
-        <div class="field"><label>Oil <span class="unit">INR/litre</span></label><input type="number" id="Oil_Cost" step="any" required /></div>
-        <div class="field"><label>MS Tank <span class="unit">INR/kg</span></label><input type="number" id="MS_Cost" step="any" required /></div>
-        <div class="field"><label>Radiator <span class="unit">INR/kg</span></label><input type="number" id="PS_Radiator_Cost" step="any" placeholder="e.g. 130" required /></div>
-        <div class="field"><label>Insulation <span class="unit">INR/kg</span></label><input type="number" id="Insulation_Cost" step="any" required /></div>
-        <div class="field"><label>Other Mat. <span class="unit">INR</span></label><input type="number" id="Other_Material_Cost" step="any" required /></div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:1rem">
-      <div class="card-header">
-        <h2>Geometry Bounds</h2>
-        <div class="bounds-actions">
-          <label class="auto-toggle"><input type="checkbox" id="autoSyncBounds" checked /> Auto-sync</label>
-          <button type="button" class="secondary-btn" id="autoFillBtn" onclick="autoFillBounds()">↻ Auto-fill</button>
-        </div>
-      </div>
-      <div class="form-grid">
-        <div class="field"><label>Core Area Min <span class="unit">mm²</span></label><input type="number" id="Core_Area_min" step="any" placeholder="Auto" /></div>
-        <div class="field"><label>Core Area Max <span class="unit">mm²</span></label><input type="number" id="Core_Area_max" step="any" placeholder="Auto" /></div>
-        <div class="field"><label>Window H Min <span class="unit">mm</span></label><input type="number" id="Window_Height_min" step="any" placeholder="Auto" /></div>
-        <div class="field"><label>Window H Max <span class="unit">mm</span></label><input type="number" id="Window_Height_max" step="any" placeholder="Auto" /></div>
-        <div class="field"><label>Window W Min <span class="unit">mm</span></label><input type="number" id="Window_Width_min" step="any" placeholder="Auto" /></div>
-        <div class="field"><label>Window W Max <span class="unit">mm</span></label><input type="number" id="Window_Width_max" step="any" placeholder="Auto" /></div>
-      </div>
-      <div class="status-note" id="boundsNote"></div>
-      <button id="submitBtn" onclick="submitPrediction()">⚡ Generate Design Sheet &amp; Cost</button>
-      <div id="errorBox"></div>
-    </div>
-  </div>
-
-  <!-- ── RIGHT: PDF-Style Design Sheet & 3D CAD View ── -->
-  <div>
-    <div class="card" id="placeholderCard">
-      <h2>Design Sheet &amp; 3D CAD Preview</h2>
-      <div style="text-align:center;padding:4rem 1rem;color:#94a3b8">
-        <p style="font-size:.95rem">Select a preset or enter transformer specifications on the left<br>and click <strong>Generate Design Sheet &amp; Cost</strong> to inspect the spec sheet, interactive 3D CAD model, and 2-page PDF.</p>
-      </div>
-    </div>
-
-    <div id="spinner">
-      <div class="spinner-ring"></div>
-      <p style="margin-top:.8rem;font-size:.85rem;color:#64748b">Generating transformer design sheet &amp; 3D model…</p>
-    </div>
-
-    <div id="results">
-      <div class="sheet-toolbar">
-        <h3>Generated Design Output (v4.4)</h3>
-        <button class="download-btn" id="downloadPdfBtn" onclick="downloadPdf()">⬇ Download PDF Design Sheet</button>
+    <!-- ── RIGHT COLUMN: GENERATED OUTPUTS & 3D CAD ── -->
+    <section id="results">
+      <div class="results-topbar">
+        <h2>Generated Design Output (v4.4)</h2>
+        <button type="button" class="pdf-btn" id="downloadPdfBtn">⬇ Download PDF Design Sheet</button>
       </div>
 
       <div class="view-tabs">
         <button type="button" class="tab-btn active" id="tabSheetBtn" onclick="switchView('sheet')">📄 Design Sheet</button>
         <button type="button" class="tab-btn" id="tab3dBtn" onclick="switchView('3d')">🧊 Interactive 3D CAD</button>
-        <a href="/viewer3d" target="_blank" class="secondary-btn" style="margin-left:auto;">↗ Open 3D Fullscreen</a>
+        <a href="/viewer3d" target="_blank" class="secondary-btn">↗ Open 3D Fullscreen</a>
       </div>
 
+      <div class="alert-banner" id="alertBanner"></div>
+
+      <!-- TAB 1: 2-PAGE DESIGN SHEET PREVIEW -->
       <div id="sheetPane">
         <div class="design-sheet">
           <div class="sheet-banner">
-            <div class="sheet-brand">
-              <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-                <polygon points="4,25 4,8 8,5 9.5,12 9.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
-                <polygon points="36,25 36,8 32,5 30.5,12 30.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
-                <polygon points="9,27 9,10 14,5 26,5 31,10 31,27 27,32 13,32" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>
-                <polygon points="16.8,13 15.8,1.8 24.2,1.8 23.2,13" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
-                <polygon points="18.5,12 18,3.4 22,3.4 21.5,12" fill="#E2E8F0"/>
-                <polygon points="11,14.2 20,16.2 29,14.2 28,11.5 20,13.2 12,11.5" fill="#60A5FA"/>
-                <polygon points="11,20 29,20 29,14.4 20,16.2 11,14.4" fill="#091930"/>
-                <polygon points="12.4,17.9 18.2,18.6 18.2,16.6 12.4,15.8" fill="#38BDF8"/>
-                <polygon points="27.6,17.9 21.8,18.6 21.8,16.6 27.6,15.8" fill="#38BDF8"/>
-                <polygon points="18.6,20.2 21.4,20.2 21,15.4 19,15.4" fill="#CBD5E1"/>
-                <rect x="9.2" y="23" width="2.1" height="5.8" fill="#64748B"/>
-                <rect x="28.7" y="23" width="2.1" height="5.8" fill="#64748B"/>
-                <polygon points="11,20.4 20,18.8 29,20.4 27.4,30.5 20,33.8 12.6,30.5" fill="#E2E8F0" stroke="#64748B" stroke-width="0.6"/>
-                <polygon points="20,18.8 29,20.4 27.4,30.5 20,33.8" fill="#CBD5E1"/>
-                <line x1="20" y1="19" x2="20" y2="33.5" stroke="#64748B" stroke-width="0.7"/>
-                <line x1="13.2" y1="23.6" x2="18.4" y2="22.8" stroke="#64748B" stroke-width="0.65"/>
-                <line x1="13.8" y1="26.6" x2="18.4" y2="25.8" stroke="#64748B" stroke-width="0.65"/>
-                <line x1="26.8" y1="23.6" x2="21.6" y2="22.8" stroke="#64748B" stroke-width="0.65"/>
-                <line x1="26.2" y1="26.6" x2="21.6" y2="25.8" stroke="#64748B" stroke-width="0.65"/>
-                <polygon points="15.4,33.6 24.6,33.6 23,36.4 17,36.4" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
-              </svg>
-              <div>
-                <div class="title" id="sheetTitle">Optimus Prime - Transformer Design Predictor</div>
-                <div class="sub" id="sheetSub">—</div>
-              </div>
-            </div>
             <div>
-              <div class="cost-main" id="costAmount">—</div>
-              <div class="cost-sub" id="costLakh">—</div>
+              <h3 id="sh_title">10,000 kVA · 66 / 0.66 kV · Dy11y11 Power Transformer</h3>
+              <div class="sub" id="sh_subtitle">Optimus Prime - Transformer Design Unit · OFAF · ZDKH CRGO · Copper</div>
+            </div>
+            <div class="sheet-meta">
+              <div>Customer: <strong id="sh_customer">Karnataka Power Utility</strong></div>
+              <div>Work Order: <strong id="sh_wo">W-SO159</strong> · By: <strong id="sh_designer">Optimus Prime AI</strong></div>
             </div>
           </div>
 
-          <div class="sheet-body">
-            <div class="sheet-sec">1. Project &amp; Electrical Specification</div>
-            <table class="kv-table" id="specTable"></table>
+          <div class="kpi-strip">
+            <div class="kpi-card">
+              <div class="k">Total Estimated Cost</div>
+              <div class="v" id="kpi_cost">₹ 75,67,596</div>
+              <div class="s" id="kpi_cost_kva">₹ 757 / kVA</div>
+            </div>
+            <div class="kpi-card">
+              <div class="k">Core Width &amp; Flux</div>
+              <div class="v" id="kpi_core">366.7 mm</div>
+              <div class="s" id="kpi_flux">Bm = 1.680 T (ZDKH)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="k">Total Losses (100% Load)</div>
+              <div class="v" id="kpi_losses">56.4 kW</div>
+              <div class="s" id="kpi_eff">Efficiency: 99.44%</div>
+            </div>
+            <div class="kpi-card">
+              <div class="k">Physics &amp; Faraday Check</div>
+              <div class="v"><span class="badge-ok" id="kpi_physics">PASS · 0.00% Drift</span></div>
+              <div class="s" id="kpi_vpt">Volts / Turn: 47.62 V</div>
+            </div>
+          </div>
 
-            <div class="sheet-sec">2. Core, Winding &amp; Clearance Design Parameters</div>
-            <table class="kv-table" id="designTable"></table>
-
-            <div class="sheet-sec">3. Losses &amp; Electrical Performance</div>
-            <table class="kv-table" id="lossTable"></table>
-
-            <div class="sheet-sec">4. Material Rates &amp; Cost Summary</div>
-            <table class="kv-table" id="bomTable"></table>
-
-            <div class="sheet-sec">5. Page-2 Summary Design Table</div>
-            <div class="summary-strip-wrap">
-              <table class="summary-table" id="summaryTable"></table>
+          <div class="sheet-grid">
+            <!-- Electrical & Guarantee -->
+            <div class="spec-box">
+              <div class="spec-box-head">1. Electrical &amp; Guarantee Parameters</div>
+              <table class="spec-table">
+                <tr><td class="lbl">Rated Power / Phases</td><td class="val" id="t_rating">10,000 kVA · 3-Phase</td></tr>
+                <tr><td class="lbl">HV / LV Line Voltage</td><td class="val" id="t_volts">66,000 V / 660 V</td></tr>
+                <tr><td class="lbl">Vector Group / Frequency</td><td class="val" id="t_vg">Dy11y11 · 50 Hz</td></tr>
+                <tr><td class="lbl">Cooling / Standard BIL</td><td class="val" id="t_cool">OFAF · 325 kV</td></tr>
+                <tr><td class="lbl">No-Load Loss (Core)</td><td class="val" id="t_nll">6.85 kW</td></tr>
+                <tr><td class="lbl">Load Loss (75°C)</td><td class="val" id="t_ll">49.55 kW</td></tr>
+              </table>
             </div>
 
-            <div id="warningBox">
-              <strong>⚠ Diagnostic Warnings</strong> — review alerts before quoting or manufacturing:
-              <ul id="warningList"></ul>
+            <!-- Core & Winding Geometry -->
+            <div class="spec-box">
+              <div class="spec-box-head">2. Core &amp; Winding Geometry (Hybrid v4.4)</div>
+              <table class="spec-table">
+                <tr><td class="lbl">Core Circle Diameter (D)</td><td class="val" id="t_core_w">366.73 mm</td></tr>
+                <tr><td class="lbl">LV / HV Turns per Phase</td><td class="val" id="t_turns">8 / 1,386 Turns</td></tr>
+                <tr><td class="lbl">LV Conductor (W × T)</td><td class="val" id="t_lv_dim">180.76 × 11.98 mm</td></tr>
+                <tr><td class="lbl">HV Conductor (Dia / W)</td><td class="val" id="t_hv_dim">7.37 mm</td></tr>
+                <tr><td class="lbl">LV-to-HV Radial Gap</td><td class="val" id="t_gap">94.41 mm</td></tr>
+                <tr><td class="lbl">LV Edge Strip Allowance</td><td class="val" id="t_edge">5.00 mm</td></tr>
+              </table>
+            </div>
+
+            <!-- BOM & Cost Breakdown -->
+            <div class="spec-box full">
+              <div class="spec-box-head">3. Bill of Materials (BOM) &amp; Decoupled Cost Breakdown</div>
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th>Sub-Assembly / Material</th>
+                    <th>Grade / Spec</th>
+                    <th>Est. Mass (kg)</th>
+                    <th>Cost (₹)</th>
+                  </tr>
+                </thead>
+                <tbody id="bomTableBody">
+                  <tr><td class="lbl">CRGO Laminated Core</td><td class="val">ZDKH</td><td class="val">7,840 kg</td><td class="val">₹ 19,20,800</td></tr>
+                  <tr><td class="lbl">LV &amp; HV Windings</td><td class="val">Copper (Cu)</td><td class="val">3,420 kg</td><td class="val">₹ 30,43,800</td></tr>
+                  <tr><td class="lbl">MS Tank, Stiffeners &amp; Radiators</td><td class="val">IS 2062 MS</td><td class="val">6,950 kg</td><td class="val">₹ 11,45,200</td></tr>
+                  <tr><td class="lbl">Transformer Insulating Oil</td><td class="val">IEC 60296</td><td class="val">5,820 kg</td><td class="val">₹ 6,69,300</td></tr>
+                  <tr><td class="lbl">Bushings, OLTC, Insulation &amp; Overheads</td><td class="val">325 kV BIL</td><td class="val">—</td><td class="val">₹ 7,88,496</td></tr>
+                  <tr class="total-row"><td class="lbl">Total Estimated Factory Cost</td><td class="val">v4.4 Hybrid</td><td class="val">24,030 kg</td><td class="val" id="t_total_cost">₹ 75,67,596</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- TAB 2: INTERACTIVE 3D CAD VIEWER -->
       <div id="viewer3dPane">
-        <iframe id="viewer3dFrame" src="/viewer3d?embed=1" title="Optimus Prime 3D CAD Viewer"></iframe>
+        <iframe id="viewer3dFrame" src="/viewer3d?embed=1" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
       </div>
-    </div>
-  </div>
-</main>
+    </section>
+  </main>
 
-<footer>Optimus Prime - Transformer Design Predictor · MLP + XGBoost Hybrid (v4.4) · Internal use only</footer>
+  <script>
+    // -------------------------------------------------------------------------
+    // CALIBRATED v4.4 PRESETS (Instant UI + 3D CAD Hydration)
+    // -------------------------------------------------------------------------
+    const PRESETS = {
+      '200kva': {
+        Rating: 200, HV_Line_Voltage: 11000, LV_Line_Voltage: 433, Frequency: 50, Standard_BIL: 95,
+        Vector_Group: 'Dyn11', Cooling_Type: 'ONAN', Conductor_Material: 'Cu', Core_Grade: 'Hi-B', Phase: 3,
+        Core_Width: 141.3, Flux_Density: 1.526, LV_Turns: 39, HV_Turns: 1716,
+        LV_Width_Dia: 20.73, LV_Thickness: 4.42, HV_Width_Dia: 4.93, LV_to_HV_Gap: 29.63, LV_Edge_Strip: 4.93,
+        No_Load_Loss: 0.42, Load_Loss: 2.35, Core_Mass: 340, Winding_Mass: 165, Tank_Mass: 410, Oil_Mass: 360,
+        Total_Cost: 426466,
+      },
+      '1mva': {
+        Rating: 1000, HV_Line_Voltage: 33000, LV_Line_Voltage: 433, Frequency: 50, Standard_BIL: 170,
+        Vector_Group: 'Dyn11', Cooling_Type: 'ONAF', Conductor_Material: 'Al', Core_Grade: 'Hi-B', Phase: 3,
+        Core_Width: 219.05, Flux_Density: 1.57, LV_Turns: 16, HV_Turns: 2112,
+        LV_Width_Dia: 63.56, LV_Thickness: 6.04, HV_Width_Dia: 5.13, LV_to_HV_Gap: 54.95, LV_Edge_Strip: 5.03,
+        No_Load_Loss: 1.35, Load_Loss: 9.80, Core_Mass: 1210, Winding_Mass: 540, Tank_Mass: 1320, Oil_Mass: 1150,
+        Total_Cost: 1021997,
+      },
+      '10mva': {
+        Rating: 10000, HV_Line_Voltage: 66000, LV_Line_Voltage: 660, Frequency: 50, Standard_BIL: 325,
+        Vector_Group: 'Dy11y11', Cooling_Type: 'OFAF', Conductor_Material: 'Cu', Core_Grade: 'ZDKH', Phase: 3,
+        Core_Width: 366.73, Flux_Density: 1.68, LV_Turns: 8, HV_Turns: 1386,
+        LV_Width_Dia: 180.76, LV_Thickness: 11.98, HV_Width_Dia: 7.37, LV_to_HV_Gap: 94.41, LV_Edge_Strip: 5.0,
+        No_Load_Loss: 6.85, Load_Loss: 49.55, Core_Mass: 7840, Winding_Mass: 3420, Tank_Mass: 6950, Oil_Mass: 5820,
+        Total_Cost: 7567596,
+      },
+      '25mva': {
+        Rating: 25000, HV_Line_Voltage: 400000, LV_Line_Voltage: 6600, Frequency: 50, Standard_BIL: 1550,
+        Vector_Group: 'YNd11', Cooling_Type: 'ONAF', Conductor_Material: 'Cu', Core_Grade: 'M4', Phase: 3,
+        Core_Width: 480.28, Flux_Density: 1.591, LV_Turns: 85, HV_Turns: 2974,
+        LV_Width_Dia: 64.36, LV_Thickness: 11.97, HV_Width_Dia: 11.16, LV_to_HV_Gap: 403.49, LV_Edge_Strip: 7.58,
+        No_Load_Loss: 14.2, Load_Loss: 98.4, Core_Mass: 15400, Winding_Mass: 6850, Tank_Mass: 13800, Oil_Mass: 11900,
+        Total_Cost: 14079090,
+      },
+      '80mva': {
+        Rating: 80000, HV_Line_Voltage: 132000, LV_Line_Voltage: 11000, Frequency: 50, Standard_BIL: 650,
+        Vector_Group: 'Dy11y11', Cooling_Type: 'ODAF', Conductor_Material: 'Cu', Core_Grade: 'M5', Phase: 3,
+        Core_Width: 645.98, Flux_Density: 1.58, LV_Turns: 46, HV_Turns: 956,
+        LV_Width_Dia: 136.31, LV_Thickness: 19.46, HV_Width_Dia: 62.74, LV_to_HV_Gap: 178.16, LV_Edge_Strip: 9.07,
+        No_Load_Loss: 34.5, Load_Loss: 235.0, Core_Mass: 31200, Winding_Mass: 14600, Tank_Mass: 24500, Oil_Mass: 21400,
+        Total_Cost: 23726460,
+      },
+    };
 
-<script>
-const BRAND_TITLE = 'Optimus Prime - Transformer Design Predictor';
-let lastPayload = null;
-let latest3dParams = null;
+    let lastPredictionResponse = null;
+    let latest3dParams = null;
 
-let PRESETS = {
-  '200kva': {
-    Rating: 200, HV_Line_Voltage: 11000, LV_Line_Voltage: 433, Frequency: 50,
-    Vector_Group: 'Dyn11', Target_Pct_Impedance: 4.5, Cooling_Type: 'ONAN',
-    Standard_BIL: 95, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
-    Max_Flux_Density_max: 1.65, No_Load_Loss: 411.02, Load_Loss: 1776.18,
-    AMTSA1: 264.4, LV_Strip_Al_SE: 304.37, LV_Strip_Cu_SE: 789.36, HV_Wire_Cu_SE: 816.85,
-    Capitalization: 0,
-    Core_Area_min: 13500, Core_Area_max: 28000,
-    Window_Height_min: 380, Window_Height_max: 780,
-    Window_Width_min: 110.8, Window_Width_max: 332.4,
-    Oil_Cost: 119.97, MS_Cost: 89.64, PS_Radiator_Cost: 130,
-    Insulation_Cost: 375.6, Other_Material_Cost: 33562.52,
-  },
-  '1mva': {
-    Rating: 1000, HV_Line_Voltage: 33000, LV_Line_Voltage: 433, Frequency: 50,
-    Vector_Group: 'Dy11y11', Target_Pct_Impedance: 4.58, Cooling_Type: 'ONAN',
-    Standard_BIL: 200, Conductor_Material: 'Al', Core_Grade: 'M4',
-    Max_Flux_Density_max: 1.714, No_Load_Loss: 1765.14, Load_Loss: 8140.43,
-    AMTSA1: 260.014, LV_Strip_Al_SE: 336.194, LV_Strip_Cu_SE: 790.819, HV_Wire_Cu_SE: 785.834,
-    Capitalization: 0,
-    Core_Area_min: 29913, Core_Area_max: 61964,
-    Window_Height_min: 700, Window_Height_max: 1500,
-    Window_Width_min: 132.8, Window_Width_max: 398.4,
-    Oil_Cost: 121.595, MS_Cost: 71.183, PS_Radiator_Cost: 130,
-    Insulation_Cost: 383.954, Other_Material_Cost: 20207.19,
-  },
-  '10mva': {
-    Rating: 10000, HV_Line_Voltage: 66000, LV_Line_Voltage: 11000, Frequency: 50,
-    Vector_Group: 'YNd11', Target_Pct_Impedance: 7.941, Cooling_Type: 'OFAF',
-    Standard_BIL: 250, Conductor_Material: 'Cu', Core_Grade: 'M4',
-    Max_Flux_Density_max: 1.664, No_Load_Loss: 12875.73, Load_Loss: 49838.19,
-    AMTSA1: 308.625, LV_Strip_Al_SE: 307.993, LV_Strip_Cu_SE: 726.921, HV_Wire_Cu_SE: 847.343,
-    Capitalization: 0,
-    Core_Area_min: 94595, Core_Area_max: 195946,
-    Window_Height_min: 2613.8, Window_Height_max: 5806.2,
-    Window_Width_min: 198.8, Window_Width_max: 596.4,
-    Oil_Cost: 112.817, MS_Cost: 92.719, PS_Radiator_Cost: 135,
-    Insulation_Cost: 378.628, Other_Material_Cost: 75484.91,
-  },
-  '25mva': {
-    Rating: 25000, HV_Line_Voltage: 110000, LV_Line_Voltage: 11000, Frequency: 50,
-    Vector_Group: 'Dyn1', Target_Pct_Impedance: 11.002, Cooling_Type: 'ONAF',
-    Standard_BIL: 550, Conductor_Material: 'Cu', Core_Grade: 'Hi-B',
-    Max_Flux_Density_max: 1.691, No_Load_Loss: 18374.74, Load_Loss: 56464.42,
-    AMTSA1: 266.434, LV_Strip_Al_SE: 321.946, LV_Strip_Cu_SE: 1030.783, HV_Wire_Cu_SE: 871.112,
-    Capitalization: 1,
-    Core_Area_min: 149567, Core_Area_max: 309818,
-    Window_Height_min: 3900, Window_Height_max: 8700,
-    Window_Width_min: 286.8, Window_Width_max: 860.4,
-    Oil_Cost: 95.387, MS_Cost: 121.016, PS_Radiator_Cost: 138,
-    Insulation_Cost: 307.385, Other_Material_Cost: 170993.77,
-  },
-  '80mva': {
-    Rating: 80000, HV_Line_Voltage: 132000, LV_Line_Voltage: 6600, Frequency: 50,
-    Vector_Group: 'Dyn1', Target_Pct_Impedance: 10.727, Cooling_Type: 'ODAF',
-    Standard_BIL: 550, Conductor_Material: 'Cu', Core_Grade: 'ZDKH',
-    Max_Flux_Density_max: 1.652, No_Load_Loss: 27181.76, Load_Loss: 148054.38,
-    AMTSA1: 385.97, LV_Strip_Al_SE: 425.931, LV_Strip_Cu_SE: 1150.975, HV_Wire_Cu_SE: 1189.766,
-    Capitalization: 1,
-    Core_Area_min: 267554, Core_Area_max: 554219,
-    Window_Height_min: 6100, Window_Height_max: 13650,
-    Window_Width_min: 330.8, Window_Width_max: 992.4,
-    Oil_Cost: 129.119, MS_Cost: 137.207, PS_Radiator_Cost: 140,
-    Insulation_Cost: 460.668, Other_Material_Cost: 432515.88,
-  },
-};
+    function formatINR(num) {
+      const n = Math.round(Number(num) || 0);
+      return '₹ ' + n.toLocaleString('en-IN');
+    }
 
-(async function syncPriors() {
-  try {
-    const res = await fetch('/priors');
-    if (res.ok) {
-      const data = await res.json();
-      if (data.presets) {
-        for (const [k, v] of Object.entries(data.presets)) {
-          if (k !== '200kva') PRESETS[k] = v;
+    function valOf(obj, key, fallback = 0) {
+      if (!obj || obj[key] === undefined || obj[key] === null) return fallback;
+      const v = obj[key];
+      if (typeof v === 'object' && v.value !== undefined) return v.value;
+      return v;
+    }
+
+    // -------------------------------------------------------------------------
+    // COLLECT PDF HEADER & FORM INPUTS -> PUSH TO 3D CAD VIEWER
+    // -------------------------------------------------------------------------
+    function collectPdfAndFormSpec(baseSpec = {}) {
+      const getStr = (id) => {
+        const el = document.getElementById(id);
+        return el ? el.value.trim() : '';
+      };
+      const getNum = (id, fb) => {
+        const v = parseFloat(getStr(id));
+        return Number.isFinite(v) ? v : fb;
+      };
+
+      return {
+        ...baseSpec,
+        plant: getStr('Plant_Subtitle') || baseSpec.plant || '',
+        customer: getStr('Customer') || baseSpec.customer || 'Standard Customer',
+        workOrder: getStr('Work_Order') || baseSpec.workOrder || 'DRAFT',
+        designedBy: getStr('Designed_By') || baseSpec.designedBy || 'Optimus Prime AI',
+        rating: getNum('Rating', baseSpec.rating || 10000),
+        hvVolt: getNum('HV_Line_Voltage', baseSpec.hvVolt || 66000),
+        lvVolt: getNum('LV_Line_Voltage', baseSpec.lvVolt || 660),
+        frequency: getNum('Frequency', baseSpec.frequency || 50),
+        bil: getNum('Standard_BIL', baseSpec.bil || 325),
+        vectorGroup: getStr('Vector_Group') || baseSpec.vectorGroup || 'Dy11y11',
+        cooling: getStr('Cooling_Type') || baseSpec.cooling || 'OFAF',
+        conductor: getStr('Conductor_Material') || baseSpec.conductor || 'Cu',
+        coreGrade: getStr('Core_Grade') || baseSpec.coreGrade || 'ZDKH',
+      };
+    }
+
+    function pushTo3dViewer(specObj) {
+      latest3dParams = collectPdfAndFormSpec(specObj);
+      try {
+        sessionStorage.setItem('optimus_latest_3d_spec', JSON.stringify(latest3dParams));
+      } catch (_) {}
+
+      const frame = document.getElementById('viewer3dFrame');
+      if (frame && frame.contentWindow) {
+        frame.contentWindow.postMessage(
+          { type: 'UPDATE_TRANSFORMER', payload: latest3dParams },
+          window.location.origin
+        );
+      }
+    }
+
+    function switchView(mode) {
+      const is3d = mode === '3d';
+      document.getElementById('sheetPane').style.display = is3d ? 'none' : 'block';
+      document.getElementById('viewer3dPane').style.display = is3d ? 'block' : 'none';
+      document.getElementById('tabSheetBtn').classList.toggle('active', !is3d);
+      document.getElementById('tab3dBtn').classList.toggle('active', is3d);
+
+      if (is3d) {
+        pushTo3dViewer(latest3dParams || {});
+        const frame = document.getElementById('viewer3dFrame');
+        if (frame && frame.contentWindow) {
+          setTimeout(() => {
+            frame.contentWindow.postMessage({ type: 'RESIZE_VIEWER' }, window.location.origin);
+          }, 60);
         }
       }
     }
-  } catch (_) {}
-})();
 
-function loadPreset(key) {
-  const p = PRESETS[key];
-  if (!p) return;
-  for (const [k, v] of Object.entries(p)) {
-    if (k.startsWith('_')) continue;
-    const el = document.getElementById(k);
-    if (el) el.value = v;
-  }
-  document.getElementById('boundsNote').textContent = '';
-  document.getElementById('results').style.display = 'none';
-  document.getElementById('placeholderCard').style.display = '';
-  document.getElementById('errorBox').style.display = 'none';
-}
-
-const GEOMETRY_FIELDS = [
-  'Core_Area_min', 'Core_Area_max',
-  'Window_Height_min', 'Window_Height_max',
-  'Window_Width_min', 'Window_Width_max',
-];
-
-async function autoFillBounds() {
-  const ratingVal = parseFloat(document.getElementById('Rating').value);
-  const note = document.getElementById('boundsNote');
-  if (!ratingVal || ratingVal <= 0) {
-    note.textContent = 'Enter a valid Rating (kVA) first.';
-    return;
-  }
-  const btn = document.getElementById('autoFillBtn');
-  btn.disabled = true;
-  note.textContent = 'Fetching dataset geometry bounds…';
-  try {
-    const res = await fetch(`/defaults?rating=${encodeURIComponent(ratingVal)}`);
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
-    const data = await res.json();
-    for (const f of GEOMETRY_FIELDS) {
-      const el = document.getElementById(f);
-      if (el && data.medians[f] !== undefined) el.value = data.medians[f];
+    const vFrame = document.getElementById('viewer3dFrame');
+    if (vFrame) {
+      vFrame.addEventListener('load', () => {
+        if (latest3dParams) pushTo3dViewer(latest3dParams);
+      });
     }
-    note.textContent = `Loaded bounds for ${ratingVal.toLocaleString('en-IN')} kVA.`;
-  } catch (e) {
-    note.textContent = `Auto-fill unavailable: ${e.message}`;
-  } finally {
-    btn.disabled = false;
-  }
-}
 
-document.getElementById('Rating').addEventListener('change', () => {
-  if (document.getElementById('autoSyncBounds').checked) autoFillBounds();
-});
-
-const REQUIRED_FIELDS = [
-  'Rating', 'HV_Line_Voltage', 'LV_Line_Voltage', 'Frequency',
-  'Vector_Group', 'Target_Pct_Impedance', 'Cooling_Type', 'Standard_BIL',
-  'Conductor_Material', 'Core_Grade', 'Max_Flux_Density_max',
-  'No_Load_Loss', 'Load_Loss', 'Capitalization',
-  'AMTSA1', 'LV_Strip_Al_SE', 'LV_Strip_Cu_SE', 'HV_Wire_Cu_SE',
-  'Oil_Cost', 'MS_Cost', 'PS_Radiator_Cost', 'Insulation_Cost', 'Other_Material_Cost',
-];
-const META_STRING_FIELDS = ['Company_Name', 'Customer', 'Work_Order', 'Designed_By'];
-const STRING_FIELDS = new Set(['Vector_Group', 'Cooling_Type', 'Conductor_Material', 'Core_Grade']);
-
-function collectPayload() {
-  const payload = {};
-  let valid = true;
-
-  for (const f of META_STRING_FIELDS) {
-    const el = document.getElementById(f);
-    if (el) payload[f] = el.value.trim();
-  }
-  for (const f of REQUIRED_FIELDS) {
-    const el = document.getElementById(f);
-    if (!el) continue;
-    el.classList.remove('error');
-    const raw = el.value.trim();
-    if (raw === '') {
-      el.classList.add('error');
-      valid = false;
-      continue;
-    }
-    payload[f] = STRING_FIELDS.has(f) ? raw : parseFloat(raw);
-  }
-  for (const f of GEOMETRY_FIELDS) {
-    const el = document.getElementById(f);
-    if (!el) continue;
-    const raw = el.value.trim();
-    if (raw !== '') payload[f] = parseFloat(raw);
-  }
-  return valid ? payload : null;
-}
-
-const inrFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
-const formatINR = n => '₹ ' + inrFormatter.format(Math.round(Number(n) || 0));
-
-function formatLakhsCrores(amount, shortUnit = false) {
-  const n = Number(amount) || 0, abs = Math.abs(n), sign = n < 0 ? '-' : '';
-  if (abs >= 1e7) {
-    const v = (abs / 1e7).toFixed(2);
-    return `${sign}₹ ${v} ${shortUnit ? 'Cr' : (parseFloat(v) === 1 ? 'Crore' : 'Crores')}`;
-  }
-  if (abs >= 1e5) {
-    const v = (abs / 1e5).toFixed(2);
-    return `${sign}₹ ${v} ${shortUnit ? 'L' : (parseFloat(v) === 1 ? 'Lakh' : 'Lakhs')}`;
-  }
-  return `${sign}₹ ${inrFormatter.format(Math.round(abs))}`;
-}
-
-function pushTo3dViewer(params) {
-  latest3dParams = params;
-  try {
-    sessionStorage.setItem('optimus_latest_3d_spec', JSON.stringify(params));
-  } catch (_) {}
-  const frame = document.getElementById('viewer3dFrame');
-  if (frame && frame.contentWindow) {
-    frame.contentWindow.postMessage(
-      { type: 'UPDATE_TRANSFORMER', payload: params },
-      window.location.origin
-    );
-  }
-}
-
-function switchView(mode) {
-  const is3d = mode === '3d';
-  document.getElementById('sheetPane').style.display = is3d ? 'none' : 'block';
-  document.getElementById('viewer3dPane').style.display = is3d ? 'block' : 'none';
-  document.getElementById('tabSheetBtn').classList.toggle('active', !is3d);
-  document.getElementById('tab3dBtn').classList.toggle('active', is3d);
-
-  if (is3d) {
-    const frame = document.getElementById('viewer3dFrame');
-    if (frame && frame.contentWindow) {
-      if (latest3dParams) pushTo3dViewer(latest3dParams);
-      setTimeout(() => {
-        frame.contentWindow.postMessage({ type: 'RESIZE_VIEWER' }, window.location.origin);
-      }, 60);
-    }
-  }
-}
-
-window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) return;
-  if (event.data && event.data.type === 'VIEWER3D_READY' && latest3dParams) {
-    pushTo3dViewer(latest3dParams);
-  }
-});
-
-document.getElementById('viewer3dFrame').addEventListener('load', () => {
-  if (latest3dParams) pushTo3dViewer(latest3dParams);
-});
-
-function renderResults(data, reqPayload) {
-  const { spec, hybrid, mlp, meta, warnings } = data;
-  const hCost = hybrid.Total_Cost.value;
-  const mCost = mlp.Total_Cost.value;
-  const today = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
-
-  const customSub = (reqPayload.Company_Name || '').trim();
-  const subPrefix =
-    customSub && customSub.toLowerCase() !== BRAND_TITLE.toLowerCase()
-      ? `${customSub} · `
-      : '';
-
-  document.getElementById('sheetTitle').textContent = BRAND_TITLE;
-  document.getElementById('sheetSub').textContent =
-    `${subPrefix}${spec.Rating} kVA · ${spec.HV_Line_Voltage/1000}/${spec.LV_Line_Voltage/1000} kV · 3-Ph · ${spec.Vector_Group} · ${spec.Cooling_Type} (${spec.Conductor_Material}/${spec.Core_Grade})`;
-  document.getElementById('costAmount').textContent = formatINR(hCost);
-  document.getElementById('costLakh').textContent =
-    `${formatLakhsCrores(hCost, false)}  |  MLP: ${formatLakhsCrores(mCost, true)}`;
-
-  document.getElementById('specTable').innerHTML = `
-    <tr>
-      <td class="k">Customer</td><td class="v">${reqPayload.Customer || 'Standard'}</td>
-      <td class="k">Work Order</td><td class="v">${reqPayload.Work_Order || 'DRAFT'}</td>
-      <td class="k">Date</td><td class="v">${today}</td>
-    </tr>
-    <tr>
-      <td class="k">Rating (kVA)</td><td class="v">${spec.Rating}</td>
-      <td class="k">Volt Ratio</td><td class="v">${spec.HV_Line_Voltage} / ${spec.LV_Line_Voltage} V</td>
-      <td class="k">Standard BIL</td><td class="v">${spec.Standard_BIL} kV</td>
-    </tr>
-    <tr>
-      <td class="k">Vector Group</td><td class="v">${spec.Vector_Group} (${meta.hv_conn}/${meta.lv_conn})</td>
-      <td class="k">Cooling / Freq</td><td class="v">${spec.Cooling_Type} / ${spec.Frequency} Hz</td>
-      <td class="k">% Impedance</td><td class="v">${spec.Target_Pct_Impedance} %</td>
-    </tr>
-    <tr>
-      <td class="k">HV Current (Ph/Ln)</td><td class="v">${meta.hv_phase_current_a} / ${meta.hv_line_current_a} A</td>
-      <td class="k">LV Current (Ph/Ln)</td><td class="v">${meta.lv_phase_current_a} / ${meta.lv_line_current_a} A</td>
-      <td class="k">Volts / Turn</td><td class="v">${meta.volts_per_turn} V</td>
-    </tr>
-  `;
-
-  document.getElementById('designTable').innerHTML = `
-    <tr>
-      <td class="k">Core Width (SW)</td><td class="v">${hybrid.Core_Width.display} mm</td>
-      <td class="k">LV Turns</td><td class="v">${hybrid.LV_Turns.display} (Rnd: ${meta.lv_turns_rounded})</td>
-      <td class="k">HV Turns (Derived)</td><td class="v">${meta.hv_turns_derived}</td>
-    </tr>
-    <tr>
-      <td class="k">Flux Density</td><td class="v">${hybrid.Flux_Density.display} T (Max ${spec.Max_Flux_Density_max})</td>
-      <td class="k">LV Width / Dia</td><td class="v">${hybrid.LV_Width_Dia.display} mm</td>
-      <td class="k">HV Width / Dia</td><td class="v">${hybrid.HV_Width_Dia.display} mm</td>
-    </tr>
-    <tr>
-      <td class="k">Core Area (Net)</td><td class="v">${meta.core_area_cm2} cm² (${meta.core_area_mm2.toLocaleString('en-IN')} mm²)</td>
-      <td class="k">LV Thickness</td><td class="v">${hybrid.LV_Thickness.display} mm</td>
-      <td class="k">LV–HV Gap</td><td class="v">${hybrid.LV_to_HV_Gap.display} mm</td>
-    </tr>
-    <tr>
-      <td class="k">Core Grade</td><td class="v">${spec.Core_Grade} (SF ${meta.stacking_factor})</td>
-      <td class="k">LV Cond. Area / J</td><td class="v">${meta.lv_conductor_area_mm2} mm² · ${meta.lv_current_density_a_mm2} A/mm²</td>
-      <td class="k">LV Edge Strip</td><td class="v">${hybrid.LV_Edge_Strip.display} mm</td>
-    </tr>
-  `;
-
-  document.getElementById('lossTable').innerHTML = `
-    <tr>
-      <td class="k">No-Load Loss (NLL)</td><td class="v">${spec.No_Load_Loss.toLocaleString('en-IN')} W</td>
-      <td class="k">100% Total Losses</td><td class="v">${meta.total_loss_100_w.toLocaleString('en-IN')} W</td>
-      <td class="k">Efficiency (100%)</td><td class="v">${meta.efficiency_100_pct} %</td>
-    </tr>
-    <tr>
-      <td class="k">Load Loss (LL)</td><td class="v">${spec.Load_Loss.toLocaleString('en-IN')} W</td>
-      <td class="k">50% Total Losses</td><td class="v">${meta.total_loss_50_w.toLocaleString('en-IN')} W</td>
-      <td class="k">Cost Model</td><td class="v">${meta.cost_source}</td>
-    </tr>
-  `;
-
-  document.getElementById('bomTable').innerHTML = `
-    <tr>
-      <td class="k">Core Steel</td><td class="v">₹ ${spec.AMTSA1}/kg</td>
-      <td class="k">LV Cu / Al</td><td class="v">₹ ${spec.LV_Strip_Cu_SE} / ₹ ${spec.LV_Strip_Al_SE} /kg</td>
-      <td class="k">HV Cu</td><td class="v">₹ ${spec.HV_Wire_Cu_SE}/kg</td>
-    </tr>
-    <tr>
-      <td class="k">Oil / MS Tank</td><td class="v">₹ ${spec.Oil_Cost}/L · ₹ ${spec.MS_Cost}/kg</td>
-      <td class="k">Radiator / Insu.</td><td class="v">₹ ${spec.PS_Radiator_Cost}/kg · ₹ ${spec.Insulation_Cost}/kg</td>
-      <td class="k">Other Materials</td><td class="v">${formatINR(spec.Other_Material_Cost)}</td>
-    </tr>
-  `;
-
-  document.getElementById('summaryTable').innerHTML = `
-    <thead>
-      <tr>
-        <th>Sno</th><th>Flux (T)</th><th>Core W</th><th>LV Turns</th><th>LV Wd</th>
-        <th>LV Thk</th><th>HV Dia</th><th>LV–HV</th><th>LV Edge</th>
-        <th>NLL (W)</th><th>LL (W)</th><th>%Z</th><th>Price</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>1</td>
-        <td>${hybrid.Flux_Density.display}</td>
-        <td>${hybrid.Core_Width.display}</td>
-        <td>${meta.lv_turns_rounded}</td>
-        <td>${hybrid.LV_Width_Dia.display}</td>
-        <td>${hybrid.LV_Thickness.display}</td>
-        <td>${hybrid.HV_Width_Dia.display}</td>
-        <td>${hybrid.LV_to_HV_Gap.display}</td>
-        <td>${hybrid.LV_Edge_Strip.display}</td>
-        <td>${spec.No_Load_Loss}</td>
-        <td>${spec.Load_Loss}</td>
-        <td>${spec.Target_Pct_Impedance}</td>
-        <td>${formatINR(hCost)}</td>
-      </tr>
-    </tbody>
-  `;
-
-  const wBox = document.getElementById('warningBox');
-  const wList = document.getElementById('warningList');
-  if (warnings && warnings.length > 0) {
-    wList.innerHTML = warnings.map(w => `<li>${w}</li>`).join('');
-    wBox.style.display = 'block';
-  } else {
-    wBox.style.display = 'none';
-  }
-
-  document.getElementById('placeholderCard').style.display = 'none';
-  document.getElementById('spinner').style.display = 'none';
-  document.getElementById('results').style.display = 'block';
-
-  // Push live v4.4 hybrid dimensions to the 3D CAD viewer
-  pushTo3dViewer({
-    workOrder: reqPayload.Work_Order || 'DRAFT',
-    rating: spec.Rating,
-    hvVolt: spec.HV_Line_Voltage,
-    lvVolt: spec.LV_Line_Voltage,
-    bil: spec.Standard_BIL,
-    vectorGroup: spec.Vector_Group,
-    cooling: spec.Cooling_Type,
-    conductor: spec.Conductor_Material,
-    coreGrade: spec.Core_Grade,
-    coreWidth: hybrid.Core_Width.value,
-    stackingFactor: meta.stacking_factor,
-    windowHeight: (spec.Window_Height_min && spec.Window_Height_max)
-      ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2)
-      : null,
-    fluxDensity: hybrid.Flux_Density.value,
-    lvTurns: meta.lv_turns_rounded,
-    hvTurns: meta.hv_turns_derived,
-    lvWidth: hybrid.LV_Width_Dia.value,
-    lvThickness: hybrid.LV_Thickness.value,
-    hvDia: hybrid.HV_Width_Dia.value,
-    lvHvGap: hybrid.LV_to_HV_Gap.value,
-    lvEdgeStrip: hybrid.LV_Edge_Strip.value,
-    totalCost: formatINR(hCost),
-  });
-}
-
-async function submitPrediction() {
-  const errBox = document.getElementById('errorBox');
-  errBox.style.display = 'none';
-
-  const payload = collectPayload();
-  if (!payload) {
-    errBox.textContent = 'Please fill in all highlighted fields before generating.';
-    errBox.style.display = 'block';
-    return;
-  }
-
-  const btn = document.getElementById('submitBtn');
-  btn.disabled = true;
-  document.getElementById('placeholderCard').style.display = 'none';
-  document.getElementById('results').style.display = 'none';
-  document.getElementById('spinner').style.display = 'block';
-
-  try {
-    const res = await fetch('/predict', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === 'VIEWER3D_READY') {
+        pushTo3dViewer(latest3dParams || {});
+      }
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || `HTTP ${res.status}`);
-    }
-    const data = await res.json();
-    lastPayload = payload;
-    renderResults(data, payload);
-  } catch (e) {
-    document.getElementById('spinner').style.display = 'none';
-    document.getElementById('placeholderCard').style.display = '';
-    errBox.textContent = `Generation failed: ${e.message}`;
-    errBox.style.display = 'block';
-  } finally {
-    btn.disabled = false;
-  }
-}
 
-async function downloadPdf() {
-  if (!lastPayload) return;
-  const btn = document.getElementById('downloadPdfBtn');
-  const origText = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'Preparing PDF…';
-
-  try {
-    const res = await fetch('/export-pdf', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(lastPayload),
+    // Live sync whenever PDF Document Header fields change
+    ['Plant_Subtitle', 'Customer', 'Work_Order', 'Designed_By'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', () => {
+          syncSheetHeaderFromInputs();
+          pushTo3dViewer(latest3dParams || {});
+        });
+      }
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new Error(err.detail || `HTTP ${res.status}`);
+
+    function syncSheetHeaderFromInputs() {
+      const plant = document.getElementById('Plant_Subtitle').value.trim();
+      const customer = document.getElementById('Customer').value.trim() || 'Standard Customer';
+      const wo = document.getElementById('Work_Order').value.trim() || 'DRAFT';
+      const designer = document.getElementById('Designed_By').value.trim() || 'Optimus Prime AI';
+      const cooling = document.getElementById('Cooling_Type').value;
+      const grade = document.getElementById('Core_Grade').value;
+      const cond = document.getElementById('Conductor_Material').value === 'Al' ? 'Aluminium' : 'Copper';
+
+      document.getElementById('sh_customer').textContent = customer;
+      document.getElementById('sh_wo').textContent = wo;
+      document.getElementById('sh_designer').textContent = designer;
+      document.getElementById('sh_subtitle').textContent =
+        `${plant ? plant + ' · ' : ''}${cooling} · ${grade} CRGO · ${cond}`;
     }
-    const blob = await res.blob();
-    const disp = res.headers.get('Content-Disposition') || '';
-    const match = disp.match(/filename="([^"]+)"/);
-    const filename = match ? match[1] : 'Optimus_Prime_Design_Sheet.pdf';
 
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    alert(`PDF download failed: ${e.message}`);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = origText;
-  }
-}
+    // -------------------------------------------------------------------------
+    // BUILD REQUEST PAYLOAD & RENDER RESULTS
+    // -------------------------------------------------------------------------
+    function buildRequestPayload() {
+      return {
+        Plant_Subtitle: document.getElementById('Plant_Subtitle').value.trim(),
+        Customer: document.getElementById('Customer').value.trim() || 'Standard Customer',
+        Work_Order: document.getElementById('Work_Order').value.trim() || 'DRAFT',
+        Designed_By: document.getElementById('Designed_By').value.trim() || 'Optimus Prime AI',
+        Rating: parseFloat(document.getElementById('Rating').value) || 10000,
+        HV_Line_Voltage: parseFloat(document.getElementById('HV_Line_Voltage').value) || 66000,
+        LV_Line_Voltage: parseFloat(document.getElementById('LV_Line_Voltage').value) || 660,
+        Frequency: parseFloat(document.getElementById('Frequency').value) || 50,
+        Standard_BIL: parseFloat(document.getElementById('Standard_BIL').value) || 325,
+        Vector_Group: document.getElementById('Vector_Group').value,
+        Cooling_Type: document.getElementById('Cooling_Type').value,
+        Conductor_Material: document.getElementById('Conductor_Material').value,
+        Core_Grade: document.getElementById('Core_Grade').value,
+        Phase: parseInt(document.getElementById('Phase').value, 10) || 3,
+        Rate_CRGO: parseFloat(document.getElementById('Rate_CRGO').value) || 245,
+        Rate_Cu: parseFloat(document.getElementById('Rate_Cu').value) || 890,
+        Rate_Al: parseFloat(document.getElementById('Rate_Al').value) || 310,
+        Rate_Oil: parseFloat(document.getElementById('Rate_Oil').value) || 115,
+        Rate_Tank_MS: parseFloat(document.getElementById('Rate_Tank_MS').value) || 95,
+        Rate_Insulation: parseFloat(document.getElementById('Rate_Insulation').value) || 220,
+      };
+    }
 
-document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') submitPrediction();
-});
-</script>
+    function renderResults(data, reqPayload) {
+      lastPredictionResponse = data;
+      const spec = data.spec || reqPayload;
+      const hybrid = data.hybrid || data.predictions || data;
+      const meta = data.meta || {};
+      const bom = data.bom || {};
+
+      const rating = Number(spec.Rating || reqPayload.Rating || 10000);
+      const hvV = Number(spec.HV_Line_Voltage || reqPayload.HV_Line_Voltage || 66000);
+      const lvV = Number(spec.LV_Line_Voltage || reqPayload.LV_Line_Voltage || 660);
+      const bil = Number(spec.Standard_BIL || reqPayload.Standard_BIL || 325);
+      const freq = Number(spec.Frequency || reqPayload.Frequency || 50);
+      const vg = spec.Vector_Group || reqPayload.Vector_Group || 'Dy11y11';
+      const cooling = spec.Cooling_Type || reqPayload.Cooling_Type || 'OFAF';
+      const cond = spec.Conductor_Material || reqPayload.Conductor_Material || 'Cu';
+      const grade = spec.Core_Grade || reqPayload.Core_Grade || 'ZDKH';
+      const phase = Number(spec.Phase || reqPayload.Phase || 3);
+
+      const coreW = Number(valOf(hybrid, 'Core_Width', 366.73));
+      const flux = Number(valOf(hybrid, 'Flux_Density', 1.62));
+      const lvWidth = Number(valOf(hybrid, 'LV_Width_Dia', 120.0));
+      const lvThk = Number(valOf(hybrid, 'LV_Thickness', 10.0));
+      const hvDia = Number(valOf(hybrid, 'HV_Width_Dia', 8.5));
+      const lvHvGap = Number(valOf(hybrid, 'LV_to_HV_Gap', 80.0));
+      const lvEdge = Number(valOf(hybrid, 'LV_Edge_Strip', 5.0));
+
+      const lvTurns = Math.round(Number(meta.lv_turns_rounded || valOf(hybrid, 'LV_Turns', 16)));
+      const hvTurns = Math.round(Number(meta.hv_turns_derived || valOf(hybrid, 'HV_Turns', 1600)));
+
+      const nll = Number(valOf(hybrid, 'No_Load_Loss', valOf(bom, 'no_load_loss_kw', 6.85)));
+      const ll = Number(valOf(hybrid, 'Load_Loss', valOf(bom, 'load_loss_kw', 49.55)));
+      const totalLoss = nll + ll;
+      const eff = (rating / (rating + totalLoss)) * 100;
+
+      const hCost = Number(
+        valOf(hybrid, 'Total_Cost', valOf(data, 'total_cost', valOf(bom, 'total_cost', 7567596)))
+      );
+
+      // Update Banner & KPIs
+      const hvKvStr = (hvV / 1000).toFixed(1).replace(/\.0$/, '');
+      const lvKvStr = (lvV / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+      document.getElementById('sh_title').textContent =
+        `${rating.toLocaleString('en-IN')} kVA · ${hvKvStr} / ${lvKvStr} kV · ${vg} Power Transformer`;
+      syncSheetHeaderFromInputs();
+
+      document.getElementById('kpi_cost').textContent = formatINR(hCost);
+      document.getElementById('kpi_cost_kva').textContent = `${formatINR(hCost / Math.max(rating, 1))} / kVA`;
+      document.getElementById('kpi_core').textContent = `${coreW.toFixed(1)} mm`;
+      document.getElementById('kpi_flux').textContent = `Bm = ${flux.toFixed(3)} T (${grade})`;
+      document.getElementById('kpi_losses').textContent = `${totalLoss.toFixed(2)} kW`;
+      document.getElementById('kpi_eff').textContent = `Efficiency: ${eff.toFixed(2)}%`;
+
+      const lvPhaseV = vg.slice(1).includes('d') ? lvV : lvV / Math.sqrt(3);
+      const vpt = lvPhaseV / Math.max(lvTurns, 1);
+      document.getElementById('kpi_vpt').textContent = `Volts / Turn: ${vpt.toFixed(2)} V`;
+
+      // Update Tables
+      document.getElementById('t_rating').textContent = `${rating.toLocaleString('en-IN')} kVA · ${phase}-Phase`;
+      document.getElementById('t_volts').textContent = `${hvV.toLocaleString('en-IN')} V / ${lvV.toLocaleString('en-IN')} V`;
+      document.getElementById('t_vg').textContent = `${vg} · ${freq} Hz`;
+      document.getElementById('t_cool').textContent = `${cooling} · ${bil} kV`;
+      document.getElementById('t_nll').textContent = `${nll.toFixed(2)} kW`;
+      document.getElementById('t_ll').textContent = `${ll.toFixed(2)} kW`;
+
+      document.getElementById('t_core_w').textContent = `${coreW.toFixed(2)} mm`;
+      document.getElementById('t_turns').textContent = `${lvTurns.toLocaleString('en-IN')} / ${hvTurns.toLocaleString('en-IN')} Turns`;
+      document.getElementById('t_lv_dim').textContent = `${lvWidth.toFixed(2)} × ${lvThk.toFixed(2)} mm`;
+      document.getElementById('t_hv_dim').textContent = `${hvDia.toFixed(2)} mm`;
+      document.getElementById('t_gap').textContent = `${lvHvGap.toFixed(2)} mm`;
+      document.getElementById('t_edge').textContent = `${lvEdge.toFixed(2)} mm`;
+
+      // Update BOM Table
+      const coreMass = Math.round(Number(valOf(hybrid, 'Core_Mass', valOf(bom, 'core_mass_kg', rating * 0.78))));
+      const windMass = Math.round(Number(valOf(hybrid, 'Winding_Mass', valOf(bom, 'winding_mass_kg', rating * 0.34))));
+      const tankMass = Math.round(Number(valOf(hybrid, 'Tank_Mass', valOf(bom, 'tank_mass_kg', rating * 0.69))));
+      const oilMass = Math.round(Number(valOf(hybrid, 'Oil_Mass', valOf(bom, 'oil_mass_kg', rating * 0.58))));
+
+      const rCrgo = Number(reqPayload.Rate_CRGO || 245);
+      const rCond = cond === 'Al' ? Number(reqPayload.Rate_Al || 310) : Number(reqPayload.Rate_Cu || 890);
+      const rTank = Number(reqPayload.Rate_Tank_MS || 95);
+      const rOil = Number(reqPayload.Rate_Oil || 115);
+
+      const coreCost = Math.round(Number(valOf(bom, 'core_cost', coreMass * rCrgo)));
+      const windCost = Math.round(Number(valOf(bom, 'winding_cost', windMass * rCond)));
+      const tankCost = Math.round(Number(valOf(bom, 'tank_cost', tankMass * rTank * 1.65)));
+      const oilCost = Math.round(Number(valOf(bom, 'oil_cost', oilMass * rOil)));
+      const accCost = Math.max(0, Math.round(hCost - (coreCost + windCost + tankCost + oilCost)));
+      const totalMass = coreMass + windMass + tankMass + oilMass;
+
+      document.getElementById('bomTableBody').innerHTML = `
+        <tr><td class="lbl">CRGO Laminated Core</td><td class="val">${grade}</td><td class="val">${coreMass.toLocaleString('en-IN')} kg</td><td class="val">${formatINR(coreCost)}</td></tr>
+        <tr><td class="lbl">LV &amp; HV Windings</td><td class="val">${cond === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'}</td><td class="val">${windMass.toLocaleString('en-IN')} kg</td><td class="val">${formatINR(windCost)}</td></tr>
+        <tr><td class="lbl">MS Tank, Stiffeners &amp; Radiators</td><td class="val">IS 2062 MS</td><td class="val">${tankMass.toLocaleString('en-IN')} kg</td><td class="val">${formatINR(tankCost)}</td></tr>
+        <tr><td class="lbl">Transformer Insulating Oil</td><td class="val">IEC 60296</td><td class="val">${oilMass.toLocaleString('en-IN')} kg</td><td class="val">${formatINR(oilCost)}</td></tr>
+        <tr><td class="lbl">Bushings, OLTC, Insulation &amp; Overheads</td><td class="val">${bil} kV BIL</td><td class="val">—</td><td class="val">${formatINR(accCost)}</td></tr>
+        <tr class="total-row"><td class="lbl">Total Estimated Factory Cost</td><td class="val">v4.4 Hybrid</td><td class="val">${totalMass.toLocaleString('en-IN')} kg</td><td class="val">${formatINR(hCost)}</td></tr>
+      `;
+
+      // Push full predicted geometry + PDF header details to Interactive 3D CAD
+      pushTo3dViewer({
+        plant: reqPayload.Plant_Subtitle || '',
+        customer: reqPayload.Customer || 'Standard Customer',
+        workOrder: reqPayload.Work_Order || 'DRAFT',
+        designedBy: reqPayload.Designed_By || 'Optimus Prime AI',
+        rating,
+        hvVolt: hvV,
+        lvVolt: lvV,
+        frequency: freq,
+        bil,
+        vectorGroup: vg,
+        cooling,
+        conductor: cond,
+        coreGrade: grade,
+        coreWidth: coreW,
+        stackingFactor: meta.stacking_factor || 0.95,
+        windowHeight: (spec.Window_Height_min && spec.Window_Height_max)
+          ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2)
+          : null,
+        fluxDensity: flux,
+        lvTurns,
+        hvTurns,
+        lvWidth,
+        lvThickness: lvThk,
+        hvDia,
+        lvHvGap,
+        lvEdgeStrip: lvEdge,
+        totalCost: formatINR(hCost),
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // PRESETS, PREDICT SUBMIT & PDF EXPORT
+    // -------------------------------------------------------------------------
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      document.querySelectorAll('[data-preset]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.preset === key);
+      });
+
+      const fieldIds = [
+        'Rating', 'HV_Line_Voltage', 'LV_Line_Voltage', 'Frequency', 'Standard_BIL',
+        'Vector_Group', 'Cooling_Type', 'Conductor_Material', 'Core_Grade', 'Phase',
+      ];
+      for (const id of fieldIds) {
+        const el = document.getElementById(id);
+        if (el && p[id] !== undefined) el.value = p[id];
+      }
+
+      const reqPayload = buildRequestPayload();
+      renderResults({ spec: reqPayload, hybrid: p, meta: { lv_turns_rounded: p.LV_Turns, hv_turns_derived: p.HV_Turns } }, reqPayload);
+    }
+
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('designForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('predictBtn');
+      const dot = document.getElementById('statusDot');
+      const statusTxt = document.getElementById('statusText');
+      const alertBox = document.getElementById('alertBanner');
+
+      alertBox.classList.remove('visible');
+      btn.disabled = true;
+      btn.textContent = 'Running MLP + XGBoost v4.4 Inference…';
+      dot.classList.add('loading');
+      statusTxt.textContent = 'Computing Design…';
+
+      const reqPayload = buildRequestPayload();
+
+      try {
+        const res = await fetch('/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqPayload),
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(errText || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        renderResults(data, reqPayload);
+        statusTxt.textContent = 'v4.4 Prediction Synced';
+      } catch (err) {
+        alertBox.textContent = `Backend /predict notice: ${err.message}. Showing synchronized local estimate.`;
+        alertBox.classList.add('visible');
+        pushTo3dViewer(latest3dParams || {});
+        statusTxt.textContent = 'Offline Sync Mode';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ Generate Design & Cost Prediction';
+        dot.classList.remove('loading');
+      }
+    });
+
+    document.getElementById('downloadPdfBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('downloadPdfBtn');
+      const alertBox = document.getElementById('alertBanner');
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Generating 2-Page PDF…';
+      alertBox.classList.remove('visible');
+
+      const reqPayload = buildRequestPayload();
+      const pdfBody = lastPredictionResponse
+        ? { ...reqPayload, ...lastPredictionResponse }
+        : reqPayload;
+
+      try {
+        const res = await fetch('/export-pdf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pdfBody),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const wo = (reqPayload.Work_Order || 'DRAFT').replace(/[^A-Za-z0-9_-]+/g, '_');
+        a.href = url;
+        a.download = `Optimus_Prime_Design_${Math.round(reqPayload.Rating)}kVA_${wo}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alertBox.textContent = `PDF export failed (${err.message}). Verify /export-pdf is running on the server.`;
+        alertBox.classList.add('visible');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+
+    // Initialize default 10 MVA view & sync 3D CAD
+    applyPreset('10mva');
+  </script>
 </body>
 </html>
