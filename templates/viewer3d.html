@@ -227,7 +227,7 @@
       border-radius: 9px;
       padding: .6rem .8rem;
       min-width: 245px;
-      max-width: 325px;
+      max-width: 340px;
       font-size: .73rem;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
       z-index: 10;
@@ -455,11 +455,20 @@ const PRESETS = {
   },
   '80mva': {
     workOrder: 'W-SO165', rating: 80000, hvVolt: 132000, lvVolt: 11000, bil: 650,
-    vectorGroup: 'Dy11y11', cooling: 'OFAF', conductor: 'Cu', coreGrade: 'M5',
+    vectorGroup: 'Dy11y11', cooling: 'ODAF', conductor: 'Cu', coreGrade: 'M5',
     coreWidth: 645.98, fluxDensity: 1.58, lvTurns: 46, hvTurns: 956,
     lvWidth: 136.31, lvThickness: 19.46, hvDia: 62.74, lvHvGap: 178.16, lvEdgeStrip: 9.07,
     totalCost: '₹ 2,37,26,460',
   },
+};
+
+const COOLING_LABELS = {
+  ONAN: 'ONAN (Natural Oil / Air)',
+  ONAF: 'ONAF (Forced Air Fans)',
+  OFAF: 'OFAF (Forced Oil Pumps + Fans)',
+  ODAF: 'ODAF (Directed Oil Manifold + Fans)',
+  KNAN: 'KNAN (Ester Natural Oil / Air)',
+  KNAF: 'KNAF (Ester Forced Air Fans)',
 };
 
 let activeSpec = { ...PRESETS['25mva'] };
@@ -649,7 +658,7 @@ function makeMaterials(conductor) {
     metalTrim: new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.88, roughness: 0.20 }),
     boltSteel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.88, roughness: 0.24 }),
     brassValve: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 }),
-    blueValve: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.4, roughness: 0.45 }),
+    blueValve: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.48, roughness: 0.40 }),
     breatherBlue: new THREE.MeshStandardMaterial({ color: 0x2563eb, transparent: true, opacity: 0.78, roughness: 0.2 }),
   };
 }
@@ -706,7 +715,7 @@ function disposeGroup(obj) {
 }
 
 // ---------------------------------------------------------------------------
-// SUB-ASSEMBLY BUILDERS (BUSHINGS, BOLT RINGS, ROLLER BOGIES)
+// SUB-ASSEMBLY BUILDERS (BUSHINGS, BOLT RINGS)
 // ---------------------------------------------------------------------------
 function buildBoltRing(parent, radius, yPos, count, boltR, boltH, mat, zCenter = 0, xCenter = 0) {
   if (count <= 0) return;
@@ -805,7 +814,6 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
     ring.castShadow = true;
     g.add(ring);
 
-    // Support struts for corona ring
     for (let s = 0; s < 3; s++) {
       const ang = (s / 3) * Math.PI * 2;
       const strut = new THREE.Mesh(
@@ -1054,7 +1062,6 @@ function buildTransformer(spec, reframeCamera = false) {
   const tankMat = tankMode === 'xray' ? mats.tankXray : mats.tankSolid;
   const edgeOpt = { edges: tankMode !== 'xray' };
 
-  // Two parallel floor rail tracks + 4 flanged bi-directional roller wheels + base skids
   const skidZs = [-tankD * 0.36, tankD * 0.36];
   const wheelXs = [-tankW * 0.34, tankW * 0.34];
 
@@ -1086,7 +1093,6 @@ function buildTransformer(spec, reframeCamera = false) {
       wheel.rotation.x = Math.PI / 2;
       wheel.position.set(wx, wheelCenterY, sz);
 
-      // Wheel flanges
       for (const fSign of [-1, 1]) {
         const wFlange = new THREE.Mesh(
           new THREE.CylinderGeometry(wheelR * 1.16, wheelR * 1.16, coreW * 0.018, 24),
@@ -1097,7 +1103,6 @@ function buildTransformer(spec, reframeCamera = false) {
         groups.tank.add(wFlange);
       }
 
-      // Bogie U-bracket housing
       const bogie = addCadMesh(
         groups.tank,
         new THREE.BoxGeometry(wheelR * 2.5, wheelR * 1.35, coreW * 0.26),
@@ -1148,7 +1153,6 @@ function buildTransformer(spec, reframeCamera = false) {
     const ribD = Math.max(0.024, coreW * 0.09);
     const ribH = tankH * 0.86;
 
-    // Back wall stiffeners
     const nBackRibs = 5;
     for (let r = 0; r < nBackRibs; r++) {
       const rx = ((r / (nBackRibs - 1)) - 0.5) * (tankW * 0.82);
@@ -1156,13 +1160,11 @@ function buildTransformer(spec, reframeCamera = false) {
       rib.position.set(rx, tankBaseY + tankH * 0.5, -tankD * 0.5 - ribD * 0.45);
     }
 
-    // Front pillar stiffeners (on cutaway side pillars) & jacking pads
     for (const xSign of [-1, 1]) {
       const px = xSign * (tankW * 0.5 - tankW * 0.05);
       const fRib = addCadMesh(groups.tank, new THREE.BoxGeometry(ribW, ribH, ribD), mats.tankSolid);
       fRib.position.set(px, tankBaseY + tankH * 0.5, tankD * 0.5 + ribD * 0.45);
 
-      // Upper corner lifting lugs
       const lug = addCadMesh(
         groups.tank,
         new THREE.BoxGeometry(ribD * 1.4, coreW * 0.24, coreW * 0.18),
@@ -1170,7 +1172,6 @@ function buildTransformer(spec, reframeCamera = false) {
       );
       lug.position.set(xSign * (tankW * 0.5 + ribD * 0.55), tankBaseY + tankH * 0.86, tankD * 0.34);
 
-      // Lower corner jacking pads
       const jack = addCadMesh(
         groups.tank,
         new THREE.BoxGeometry(ribD * 1.5, coreW * 0.18, coreW * 0.22),
@@ -1203,7 +1204,7 @@ function buildTransformer(spec, reframeCamera = false) {
     const mBox = addCadMesh(groups.tank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid);
     mBox.position.set(tankW * 0.5 + boxD * 0.45, tankBaseY + tankH * 0.38, tankD * 0.26);
 
-    // Optional OLTC (On-Load Tap Changer) compartment on left front for power units (>= 2500 kVA)
+    // OLTC (On-Load Tap Changer) compartment on left front for power units (>= 2500 kVA)
     if (rating >= 2500) {
       const oltc = addCadMesh(
         groups.tank,
@@ -1258,7 +1259,6 @@ function buildTransformer(spec, reframeCamera = false) {
     boltInst.instanceMatrix.needsUpdate = true;
     groups.cover.add(boltInst);
 
-    // Top inspection manhole cover with bolts
     const manR = Math.max(0.08, coreW * 0.24);
     const manhole = addCadMesh(
       groups.cover,
@@ -1270,12 +1270,14 @@ function buildTransformer(spec, reframeCamera = false) {
     buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, tankD * 0.18, tankW * 0.28);
   }
 
-  // ── 6. PRESSED-STEEL RADIATOR BANKS & ONAF/OFAF FANS ──
+  // ── 6. PRESSED-STEEL RADIATOR BANKS, FANS, OFAF/ODAF OIL PUMPS & MANIFOLD ──
   const banksPerSide = rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1);
   const radH = tankH * 0.74;
   const radDepth = Math.max(coreW * 0.7, tankD * 0.36);
   const radSpan = (tankD * 0.82) / banksPerSide;
   const hasFans = cooling.includes('F');
+  const hasOilPump = cooling.startsWith('OF') || cooling.startsWith('OD');
+  const isDirectedOil = cooling.startsWith('OD');
 
   for (const side of [-1, 1]) {
     const radGrp = side === -1 ? groups.radiatorsLeft : groups.radiatorsRight;
@@ -1330,6 +1332,83 @@ function buildTransformer(spec, reframeCamera = false) {
         }
         radGrp.add(rotor);
         fanBlades.push(rotor);
+      }
+
+      // OFAF / ODAF Inline Oil Circulation Pump + Electric Drive Motor on Lower Header
+      if (hasOilPump) {
+        const pumpY = tankBaseY + tankH * 0.5 - radH * 0.42;
+        const pumpX = side * (tankW * 0.5 + radDepth * 0.28);
+
+        // Volute pump casing inline with lower header pipe
+        const pumpBody = addCadMesh(
+          radGrp,
+          new THREE.CylinderGeometry(coreW * 0.13, coreW * 0.13, coreW * 0.16, 18),
+          mats.blueValve,
+          { threshold: 35 }
+        );
+        pumpBody.rotation.x = Math.PI / 2;
+        pumpBody.position.set(pumpX, pumpY, zPos);
+
+        // Pump coupling flange collars
+        for (const zOff of [-coreW * 0.085, coreW * 0.085]) {
+          const collar = addCadMesh(
+            radGrp,
+            new THREE.CylinderGeometry(coreW * 0.15, coreW * 0.15, coreW * 0.022, 18),
+            mats.metalTrim,
+            { threshold: 35 }
+          );
+          collar.rotation.x = Math.PI / 2;
+          collar.position.set(pumpX, pumpY, zPos + zOff);
+        }
+
+        // Vertical electric drive motor mounted above pump casing
+        const motorH = coreW * 0.24;
+        const motor = addCadMesh(
+          radGrp,
+          new THREE.CylinderGeometry(coreW * 0.095, coreW * 0.095, motorH, 16),
+          mats.coreClamp,
+          { threshold: 35 }
+        );
+        motor.position.set(pumpX, pumpY + coreW * 0.12 + motorH * 0.5, zPos);
+      }
+    }
+
+    // ODAF Bottom Directed-Oil Collector Manifold Header + Lower Tank Feed Duct
+    if (isDirectedOil) {
+      const manifoldY = tankBaseY + tankH * 0.5 - radH * 0.42;
+      const manifoldX = side * (tankW * 0.5 + radDepth * 0.28);
+      const manifoldLen = Math.max(tankD * 0.78, coreW * 0.5);
+
+      const manifold = addCadMesh(
+        radGrp,
+        new THREE.CylinderGeometry(coreW * 0.08, coreW * 0.08, manifoldLen, 16),
+        mats.radSteel,
+        { threshold: 35 }
+      );
+      manifold.rotation.x = Math.PI / 2;
+      manifold.position.set(manifoldX, manifoldY, 0);
+
+      for (const zSign of [-1, 1]) {
+        const cap = addCadMesh(
+          radGrp,
+          new THREE.CylinderGeometry(coreW * 0.092, coreW * 0.092, coreW * 0.024, 16),
+          mats.coreClamp,
+          { threshold: 35 }
+        );
+        cap.rotation.x = Math.PI / 2;
+        cap.position.set(manifoldX, manifoldY, zSign * (manifoldLen * 0.5));
+      }
+
+      const feedLen = Math.abs(manifoldX) - tankW * 0.5;
+      if (feedLen > 0.005) {
+        const feedPipe = addCadMesh(
+          radGrp,
+          new THREE.CylinderGeometry(coreW * 0.09, coreW * 0.09, feedLen, 16),
+          mats.blueValve,
+          { threshold: 35 }
+        );
+        feedPipe.rotation.z = Math.PI / 2;
+        feedPipe.position.set(side * (tankW * 0.5 + feedLen * 0.5), manifoldY, 0);
       }
     }
   }
@@ -1474,7 +1553,6 @@ function applyTheme(dark) {
   const themeBtn = document.getElementById('themeToggleBtn');
   themeBtn.textContent = dark ? '☀️ Light' : '🌙 Dark';
 
-  // Rebuild ground grid with theme-matched colors
   const prevScale = grid.scale.clone();
   scene.remove(grid);
   grid.geometry.dispose();
@@ -1549,13 +1627,15 @@ function updateHud(spec) {
   const rating = Number(spec.rating) || 0;
   const hvKv = ((Number(spec.hvVolt) || 0) / 1000).toFixed(1).replace(/\.0$/, '');
   const lvKv = ((Number(spec.lvVolt) || 0) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+  const coolCode = String(spec.cooling || 'ONAN').toUpperCase();
+  const coolText = COOLING_LABELS[coolCode] || coolCode;
 
   document.getElementById('hudTitle').textContent = `${rating.toLocaleString('en-IN')} kVA · ${spec.vectorGroup}`;
   document.getElementById('hudWo').textContent = spec.workOrder || 'DRAFT';
 
   const rows = [
-    ['Voltage Ratio', `${hvKv} / ${lvKv} kV`],
-    ['Cooling / BIL', `${spec.cooling} · ${spec.bil} kV`],
+    ['Voltage / BIL', `${hvKv}/${lvKv} kV · ${spec.bil} kV`],
+    ['Cooling Mode', coolText],
     ['Core Width', `${Number(spec.coreWidth).toFixed(1)} mm (${spec.coreGrade || 'CRGO'})`],
     ['LV / HV Turns', `${spec.lvTurns ?? '—'} / ${spec.hvTurns ?? '—'}`],
     ['LV–HV Gap', `${Number(spec.lvHvGap).toFixed(1)} mm`],
