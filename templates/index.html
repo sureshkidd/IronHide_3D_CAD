@@ -505,7 +505,7 @@
       </svg>
       <div>
         <h1>Optimus Prime - Transformer Design Predictor</h1>
-        <p>MLP + XGBoost Hybrid v4.4 · Instant Engineering Spec Sheet, Interactive 3D CAD &amp; Downloadable 2-Page PDF</p>
+        <p>MLP + XGBoost Hybrid v4.4 · Instant Engineering Spec Sheet, Interactive 3D CAD &amp; Downloadable PDF</p>
       </div>
     </div>
     <div class="status-badge">
@@ -529,7 +529,7 @@
       </section>
 
       <section class="card">
-        <div class="card-title">Document Header (For PDF &amp; CAD)</div>
+        <div class="card-title">Document Header (For PDF ; CAD)</div>
         <div class="form-grid">
           <div class="field">
             <label for="Plant_Subtitle">Plant / Subtitle <span class="unit">(Optional)</span></label>
@@ -537,7 +537,7 @@
           </div>
           <div class="field">
             <label for="Customer">Customer</label>
-            <input id="Customer" type="text" value="Karnataka Power Utility" />
+            <input id="Customer" type="text" value="SSEL" />
           </div>
           <div class="field">
             <label for="Work_Order">Work Order / Ref</label>
@@ -686,7 +686,7 @@
               <div class="sub" id="sh_subtitle">Optimus Prime - Transformer Design Unit · OFAF · ZDKH CRGO · Copper</div>
             </div>
             <div class="sheet-meta">
-              <div>Customer: <strong id="sh_customer">Karnataka Power Utility</strong></div>
+              <div>Customer: <strong id="sh_customer">SSEL</strong></div>
               <div>Work Order: <strong id="sh_wo">W-SO159</strong> · By: <strong id="sh_designer">Optimus Prime AI</strong></div>
             </div>
           </div>
@@ -1069,34 +1069,30 @@
 
       // Push full predicted geometry + PDF header details to Interactive 3D CAD
       pushTo3dViewer({
-        plant: reqPayload.Plant_Subtitle || '',
-        customer: reqPayload.Customer || 'Standard Customer',
-        workOrder: reqPayload.Work_Order || 'DRAFT',
-        designedBy: reqPayload.Designed_By || 'Optimus Prime AI',
-        rating,
-        hvVolt: hvV,
-        lvVolt: lvV,
-        frequency: freq,
-        bil,
-        vectorGroup: vg,
-        cooling,
-        conductor: cond,
-        coreGrade: grade,
-        coreWidth: coreW,
-        stackingFactor: meta.stacking_factor || 0.95,
-        windowHeight: (spec.Window_Height_min && spec.Window_Height_max)
-          ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2)
-          : null,
-        fluxDensity: flux,
-        lvTurns,
-        hvTurns,
-        lvWidth,
-        lvThickness: lvThk,
-        hvDia,
-        lvHvGap,
-        lvEdgeStrip: lvEdge,
-        totalCost: formatINR(hCost),
-      });
+    workOrder: reqPayload.Work_Order || 'DRAFT',
+    rating: spec.Rating,
+    hvVolt: spec.HV_Line_Voltage,
+    lvVolt: spec.LV_Line_Voltage,
+    bil: spec.Standard_BIL,
+    vectorGroup: spec.Vector_Group,
+    cooling: spec.Cooling_Type,
+    conductor: spec.Conductor_Material,
+    coreGrade: spec.Core_Grade,
+    coreWidth: hybrid.Core_Width.value,
+    stackingFactor: meta.stacking_factor,
+    windowHeight: (spec.Window_Height_min && spec.Window_Height_max)
+      ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2)
+      : null,
+    fluxDensity: hybrid.Flux_Density.value,
+    lvTurns: meta.lv_turns_rounded,
+    hvTurns: meta.hv_turns_derived,
+    lvWidth: hybrid.LV_Width_Dia.value,
+    lvThickness: hybrid.LV_Thickness.value,
+    hvDia: hybrid.HV_Width_Dia.value,
+    lvHvGap: hybrid.LV_to_HV_Gap.value,
+    lvEdgeStrip: hybrid.LV_Edge_Strip.value,
+    totalCost: formatINR(hCost),
+     });
     }
 
     // -------------------------------------------------------------------------
