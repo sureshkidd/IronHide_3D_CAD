@@ -7,6 +7,7 @@ Supports both:
 
 Endpoints:
   GET/HEAD /            -> HTML frontend (templates/index.html)
+  GET/HEAD /viewer3d    -> Interactive 3D CAD viewer (templates/viewer3d.html)
   GET      /health      -> Startup status, architecture & loaded schema diagnostics
   GET      /priors      -> Dataset-verified presets & rating-curve anchors
   GET      /defaults    -> Log-interpolated geometry bounds for any kVA
@@ -79,7 +80,9 @@ def _register_main_stubs() -> None:
 # ---------------------------------------------------------------------------
 
 ARTIFACT_DIR = os.environ.get("ARTIFACT_DIR", "artifacts")
-_HTML_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "index.html")
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_HTML_FILE = os.path.join(_BASE_DIR, "templates", "index.html")
+_VIEWER_FILE = os.path.join(_BASE_DIR, "templates", "viewer3d.html")
 
 CORE_STACKING_FACTOR = 0.95
 
@@ -725,7 +728,6 @@ def _prepare_row_and_predict(spec: "TransformerSpec") -> tuple[dict[str, Any], d
     mlp_sc_np = mlp_out_sc.cpu().numpy()
     hidden_np = hidden_features.cpu().numpy()
 
-    # Build split skip matrices for v4.4 (Geo=287d, Cost=296d) or shared 296d for legacy
     X_xgb_cost = np.hstack([X_sc, hidden_np])
     X_xgb_geo = (
         np.hstack([X_sc[:, state.geo_indices], hidden_np])
@@ -873,7 +875,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=BRAND_TITLE,
-    description="Predicts optimal design parameters, cost, and downloadable PDF design sheets (v4.4).",
+    description="Predicts optimal design parameters, cost, 3D CAD visualization, and downloadable PDF design sheets (v4.4).",
     version="4.4.0",
     lifespan=lifespan,
 )
@@ -930,6 +932,14 @@ async def index():
         return HTMLResponse(content=f.read())
 
 
+@app.api_route("/viewer3d", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def viewer3d():
+    if not os.path.exists(_VIEWER_FILE):
+        raise HTTPException(status_code=404, detail="templates/viewer3d.html not found.")
+    with open(_VIEWER_FILE, encoding="utf-8") as f:
+        return HTMLResponse(content=f.read())
+
+
 @app.get("/health")
 async def health():
     return {
@@ -943,6 +953,7 @@ async def health():
         "n_cost": len(state.cost_indices) if state.cost_indices else None,
         "n_out": len(state.target_cols) if state.target_cols else None,
         "priors_loaded": state.priors is not None,
+        "viewer3d_available": os.path.exists(_VIEWER_FILE),
         "active_xgb": list(state.xgb_models.keys()) if state.xgb_models else [],
     }
 

@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.4)</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0b1324;
+      color: #e2e8f0;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      width: 100%;
+      height: 100%;
+    }
+    body.embed-mode .layout {
+      grid-template-columns: 1fr;
+    }
+    body.embed-mode #sidebar {
+      display: none;
+    }
+
+    /* ── Left Sidebar (Standalone Mode) ── */
+    #sidebar {
+      background: #0f172a;
+      border-right: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 1rem;
+      gap: .9rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: .65rem;
+      padding-bottom: .75rem;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand h1 { font-size: .95rem; font-weight: 800; color: #f8fafc; line-height: 1.2; }
+    .brand p  { font-size: .7rem; color: #94a3b8; margin-top: .15rem; }
+
+    .sec-title {
+      font-size: .7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .7px;
+      color: #60a5fa;
+      margin-bottom: .45rem;
+    }
+    .preset-row { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .preset-chip {
+      padding: .24rem .55rem;
+      border-radius: 999px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: .72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-chip:hover, .preset-chip.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #fff;
+    }
+
+    .param-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .45rem .55rem;
+    }
+    .field { display: flex; flex-direction: column; gap: .18rem; }
+    .field label { font-size: .68rem; color: #94a3b8; font-weight: 600; }
+    .field input, .field select {
+      height: 29px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      color: #f8fafc;
+      font-size: .76rem;
+      padding: 0 .45rem;
+      outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: #38bdf8; }
+
+    /* ── 3D Viewport ── */
+    #viewportWrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0b1324 75%);
+      overflow: hidden;
+    }
+    #canvasHost {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Floating Top Toolbar */
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .45rem;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .ctrl-group {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: .28rem;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px;
+      padding: .28rem .42rem;
+    }
+    .ctrl-label {
+      font-size: .68rem;
+      color: #94a3b8;
+      font-weight: 700;
+      padding: 0 .25rem;
+      text-transform: uppercase;
+    }
+    .tbtn {
+      padding: .24rem .5rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: .72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tbtn:hover { background: rgba(51, 65, 85, 0.8); color: #fff; }
+    .tbtn.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+
+    .explode-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      padding: 0 .25rem;
+    }
+    .explode-wrap input[type="range"] {
+      width: 90px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .explode-val {
+      font-size: .72rem;
+      color: #38bdf8;
+      font-weight: 700;
+      min-width: 30px;
+      text-align: right;
+    }
+
+    /* Layer Toggles (Top-Right / Bottom-Right) */
+    .layers-bar {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3rem;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px;
+      padding: .35rem .5rem;
+      z-index: 10;
+    }
+    .layer-chk {
+      display: inline-flex;
+      align-items: center;
+      gap: .25rem;
+      font-size: .71rem;
+      color: #cbd5e1;
+      cursor: pointer;
+      padding: .12rem .3rem;
+    }
+    .layer-chk input { accent-color: #38bdf8; cursor: pointer; }
+
+    /* Spec HUD (Bottom-Left) */
+    #hud {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 9px;
+      padding: .6rem .8rem;
+      min-width: 245px;
+      max-width: 320px;
+      font-size: .73rem;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .hud-title {
+      font-weight: 800;
+      color: #38bdf8;
+      font-size: .8rem;
+      margin-bottom: .3rem;
+      display: flex;
+      justify-content: space-between;
+      gap: .5rem;
+    }
+    .hud-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: .16rem .65rem;
+    }
+    .hud-k { color: #94a3b8; }
+    .hud-v { color: #f8fafc; font-weight: 600; text-align: right; }
+
+    .hint {
+      position: absolute;
+      bottom: 52px;
+      right: 14px;
+      font-size: .68rem;
+      color: rgba(148, 163, 184, 0.72);
+      pointer-events: none;
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+<div class="layout">
+  <!-- ── LEFT SIDEBAR (Auto-hidden in ?embed=1 mode) ── -->
+  <aside id="sidebar">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <polygon points="4,25 4,8 8,5 9.5,12 9.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
+        <polygon points="36,25 36,8 32,5 30.5,12 30.5,26" fill="#2563EB" stroke="#93C5FD" stroke-width="0.6"/>
+        <polygon points="9,27 9,10 14,5 26,5 31,10 31,27 27,32 13,32" fill="#1D4ED8" stroke="#93C5FD" stroke-width="0.6"/>
+        <polygon points="16.8,13 15.8,1.8 24.2,1.8 23.2,13" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
+        <polygon points="18.5,12 18,3.4 22,3.4 21.5,12" fill="#E2E8F0"/>
+        <polygon points="11,20 29,20 29,14.4 20,16.2 11,14.4" fill="#091930"/>
+        <polygon points="12.4,17.9 18.2,18.6 18.2,16.6 12.4,15.8" fill="#38BDF8"/>
+        <polygon points="27.6,17.9 21.8,18.6 21.8,16.6 27.6,15.8" fill="#38BDF8"/>
+        <polygon points="11,20.4 20,18.8 29,20.4 27.4,30.5 20,33.8 12.6,30.5" fill="#E2E8F0" stroke="#64748B" stroke-width="0.6"/>
+        <polygon points="15.4,33.6 24.6,33.6 23,36.4 17,36.4" fill="#2563EB" stroke="#93C5FD" stroke-width="0.5"/>
+      </svg>
+      <div>
+        <h1>Optimus Prime 3D CAD</h1>
+        <p>Parametric Transformer Visualizer · v4.4</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">Presets</div>
+      <div class="preset-row" id="presetRow">
+        <button class="preset-chip" data-preset="200kva">200 kVA</button>
+        <button class="preset-chip" data-preset="1mva">1 MVA</button>
+        <button class="preset-chip" data-preset="10mva">10 MVA</button>
+        <button class="preset-chip active" data-preset="25mva">25 MVA</button>
+        <button class="preset-chip" data-preset="80mva">80 MVA</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">Electrical Specification</div>
+      <div class="param-grid">
+        <div class="field"><label>Rating (kVA)</label><input id="p_rating" type="number" step="any" /></div>
+        <div class="field"><label>Work Order</label><input id="p_workOrder" type="text" /></div>
+        <div class="field"><label>HV Volts (V)</label><input id="p_hvVolt" type="number" step="any" /></div>
+        <div class="field"><label>LV Volts (V)</label><input id="p_lvVolt" type="number" step="any" /></div>
+        <div class="field"><label>BIL (kV)</label><input id="p_bil" type="number" step="any" /></div>
+        <div class="field">
+          <label>Vector Group</label>
+          <select id="p_vectorGroup">
+            <option>YNd11</option><option>Dyn11</option><option>Dyn1</option>
+            <option>Dy11y11</option><option>YNyn0</option><option>Dzn0</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Cooling</label>
+          <select id="p_cooling">
+            <option>ONAN</option><option>ONAF</option><option>OFAF</option>
+            <option>ODAF</option><option>KNAN</option><option>KNAF</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Conductor</label>
+          <select id="p_conductor">
+            <option>Cu</option><option>Al</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">Core &amp; Winding Dimensions (mm)</div>
+      <div class="param-grid">
+        <div class="field"><label>Core Width</label><input id="p_coreWidth" type="number" step="any" /></div>
+        <div class="field"><label>LV Turns</label><input id="p_lvTurns" type="number" step="1" /></div>
+        <div class="field"><label>LV Width</label><input id="p_lvWidth" type="number" step="any" /></div>
+        <div class="field"><label>LV Thickness</label><input id="p_lvThickness" type="number" step="any" /></div>
+        <div class="field"><label>HV Dia / W</label><input id="p_hvDia" type="number" step="any" /></div>
+        <div class="field"><label>LV–HV Gap</label><input id="p_lvHvGap" type="number" step="any" /></div>
+        <div class="field"><label>LV Edge Strip</label><input id="p_lvEdgeStrip" type="number" step="any" /></div>
+        <div class="field">
+          <label>Core Grade</label>
+          <select id="p_coreGrade">
+            <option>M4</option><option>Hi-B</option><option>ZDKH</option>
+            <option>M5</option><option>M6</option><option>AMST</option><option>NL-M4</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── 3D VIEWPORT ── -->
+  <div id="viewportWrap">
+    <div id="canvasHost"></div>
+
+    <div class="top-bar">
+      <div class="ctrl-group">
+        <span class="ctrl-label">Tank</span>
+        <button class="tbtn active" data-tank="cutaway">Cutaway</button>
+        <button class="tbtn" data-tank="xray">X-Ray</button>
+        <button class="tbtn" data-tank="solid">Solid</button>
+        <button class="tbtn" data-tank="hidden">Hidden</button>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">Explode</span>
+        <div class="explode-wrap">
+          <input type="range" id="explodeSlider" min="0" max="100" value="0" />
+          <span class="explode-val" id="explodeVal">0%</span>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">View</span>
+        <button class="tbtn" data-cam="iso">Iso</button>
+        <button class="tbtn" data-cam="front">Front</button>
+        <button class="tbtn" data-cam="top">Top</button>
+        <button class="tbtn" data-cam="windings">Windings</button>
+      </div>
+
+      <div class="ctrl-group">
+        <button class="tbtn" id="snapshotBtn">📷 PNG</button>
+      </div>
+    </div>
+
+    <div id="hud">
+      <div class="hud-title">
+        <span id="hudTitle">25,000 kVA · YNd11</span>
+        <span id="hudWo">W-SO178</span>
+      </div>
+      <div class="hud-grid" id="hudGrid"></div>
+    </div>
+
+    <div class="hint">Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom</div>
+
+    <div class="layers-bar">
+      <label class="layer-chk"><input type="checkbox" id="vis_tank" checked /> Tank</label>
+      <label class="layer-chk"><input type="checkbox" id="vis_radiators" checked /> Radiators</label>
+      <label class="layer-chk"><input type="checkbox" id="vis_bushings" checked /> Bushings</label>
+      <label class="layer-chk"><input type="checkbox" id="vis_hv" checked /> HV</label>
+      <label class="layer-chk"><input type="checkbox" id="vis_lv" checked /> LV</label>
+      <label class="layer-chk"><input type="checkbox" id="vis_core" checked /> Core</label>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const IS_EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
+if (IS_EMBED) document.body.classList.add('embed-mode');
+
+// ---------------------------------------------------------------------------
+// PRESETS (Calibrated to Optimus Prime v4.4 outputs)
+// ---------------------------------------------------------------------------
+const PRESETS = {
+  '200kva': {
+    workOrder: 'W-SO165', rating: 200, hvVolt: 11000, lvVolt: 433, bil: 95,
+    vectorGroup: 'Dyn11', cooling: 'ONAN', conductor: 'Cu', coreGrade: 'Hi-B',
+    coreWidth: 141.3, fluxDensity: 1.526, lvTurns: 39, hvTurns: 1716,
+    lvWidth: 20.73, lvThickness: 4.42, hvDia: 4.93, lvHvGap: 29.63, lvEdgeStrip: 4.93,
+    totalCost: '₹ 4,26,466',
+  },
+  '1mva': {
+    workOrder: 'W-SO165', rating: 1000, hvVolt: 33000, lvVolt: 433, bil: 170,
+    vectorGroup: 'Dyn11', cooling: 'ONAF', conductor: 'Al', coreGrade: 'Hi-B',
+    coreWidth: 219.05, fluxDensity: 1.57, lvTurns: 16, hvTurns: 2112,
+    lvWidth: 63.56, lvThickness: 6.04, hvDia: 5.13, lvHvGap: 54.95, lvEdgeStrip: 5.03,
+    totalCost: '₹ 10,21,997',
+  },
+  '10mva': {
+    workOrder: 'W-SO165', rating: 10000, hvVolt: 66000, lvVolt: 660, bil: 325,
+    vectorGroup: 'Dy11y11', cooling: 'OFAF', conductor: 'Cu', coreGrade: 'ZDKH',
+    coreWidth: 366.73, fluxDensity: 1.68, lvTurns: 8, hvTurns: 1386,
+    lvWidth: 180.76, lvThickness: 11.98, hvDia: 7.37, lvHvGap: 94.41, lvEdgeStrip: 5.0,
+    totalCost: '₹ 75,67,596',
+  },
+  '25mva': {
+    workOrder: 'W-SO178', rating: 25000, hvVolt: 400000, lvVolt: 6600, bil: 1550,
+    vectorGroup: 'YNd11', cooling: 'ONAF', conductor: 'Cu', coreGrade: 'M4',
+    coreWidth: 480.28, fluxDensity: 1.591, lvTurns: 85, hvTurns: 2974,
+    lvWidth: 64.36, lvThickness: 11.97, hvDia: 11.16, lvHvGap: 403.49, lvEdgeStrip: 7.58,
+    totalCost: '₹ 1,40,79,090',
+  },
+  '80mva': {
+    workOrder: 'W-SO165', rating: 80000, hvVolt: 132000, lvVolt: 11000, bil: 650,
+    vectorGroup: 'Dy11y11', cooling: 'OFAF', conductor: 'Cu', coreGrade: 'M5',
+    coreWidth: 645.98, fluxDensity: 1.58, lvTurns: 46, hvTurns: 956,
+    lvWidth: 136.31, lvThickness: 19.46, hvDia: 62.74, lvHvGap: 178.16, lvEdgeStrip: 9.07,
+    totalCost: '₹ 2,37,26,460',
+  },
+};
+
+let activeSpec = { ...PRESETS['25mva'] };
+let tankMode = 'cutaway';
+let explodeFactor = 0.0;
+
+// ---------------------------------------------------------------------------
+// THREE.JS SCENE SETUP
+// ---------------------------------------------------------------------------
+const host = document.getElementById('canvasHost');
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+host.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+// Studio lighting
+scene.add(new THREE.HemisphereLight(0xe2f1ff, 0x1e293b, 0.95));
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+keyLight.position.set(10, 16, 12);
+keyLight.castShadow = true;
+key
