@@ -168,7 +168,7 @@
       text-align: right;
     }
 
-    /* Layer Toggles (Top-Right / Bottom-Right) */
+    /* Layer Toggles (Bottom-Right) */
     .layers-bar {
       position: absolute;
       bottom: 12px;
@@ -439,13 +439,21 @@ let activeSpec = { ...PRESETS['25mva'] };
 let tankMode = 'cutaway';
 let explodeFactor = 0.0;
 
+// Inherit latest prediction from index.html if opened via "Open 3D Fullscreen"
+try {
+  const cached = sessionStorage.getItem('optimus_latest_3d_spec');
+  if (cached) {
+    activeSpec = { ...activeSpec, ...JSON.parse(cached) };
+  }
+} catch (_) {}
+
 // ---------------------------------------------------------------------------
 // THREE.JS SCENE SETUP
 // ---------------------------------------------------------------------------
 const host = document.getElementById('canvasHost');
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 250);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
@@ -465,4 +473,778 @@ scene.add(new THREE.HemisphereLight(0xe2f1ff, 0x1e293b, 0.95));
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
 keyLight.position.set(10, 16, 12);
 keyLight.castShadow = true;
-key
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 60;
+keyLight.shadow.camera.left = -12;
+keyLight.shadow.camera.right = 12;
+keyLight.shadow.camera.top = 12;
+keyLight.shadow.camera.bottom = -12;
+keyLight.shadow.bias = -0.0005;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.75);
+fillLight.position.set(-10, 8, -8);
+scene.add(fillLight);
+
+const rimLight = new THREE.DirectionalLight(0xfde68a, 0.45);
+rimLight.position.set(0, 6, -12);
+scene.add(rimLight);
+
+// Ground grid & shadow receiver
+const grid = new THREE.GridHelper(28, 36, 0x334155, 0x1e293b);
+grid.position.y = 0;
+scene.add(grid);
+
+const shadowPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(36, 36),
+  new THREE.ShadowMaterial({ opacity: 0.35 })
+);
+shadowPlane.rotation.x = -Math.PI / 2;
+shadowPlane.position.y = 0.002;
+shadowPlane.receiveShadow = true;
+scene.add(shadowPlane);
+
+// Assembly container
+const rootGroup = new THREE.Group();
+scene.add(rootGroup);
+
+let groups = {};
+let fanBlades = [];
+let modelBounds = { center: new THREE.Vector3(0, 1.5, 0), radius: 3.5, scaleUnit: 1.0 };
+
+// ---------------------------------------------------------------------------
+// MATERIALS & CLEANUP
+// ---------------------------------------------------------------------------
+function makeMaterials(conductor) {
+  const isCu = String(conductor).toUpperCase() !== 'AL';
+  return {
+    coreSteel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.34 }),
+    coreClamp: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.42 }),
+    lvCond: new THREE.MeshStandardMaterial({
+      color: isCu ? 0xc87533 : 0xd1d5db,
+      metalness: isCu ? 0.78 : 0.75,
+      roughness: isCu ? 0.28 : 0.32,
+    }),
+    hvCond: new THREE.MeshStandardMaterial({
+      color: isCu ? 0xb45309 : 0x9ca3af,
+      metalness: isCu ? 0.72 : 0.7,
+      roughness: 0.35,
+    }),
+    pressboard: new THREE.MeshStandardMaterial({ color: 0xd6a674, metalness: 0.05, roughness: 0.82 }),
+    tankSolid: new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.48, roughness: 0.52 }),
+    tankXray: new THREE.MeshPhysicalMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0.2,
+      roughness: 0.15,
+      metalness: 0.1,
+      depthWrite: false,
+    }),
+    radSteel: new THREE.MeshStandardMaterial({ color: 0x526075, metalness: 0.5, roughness: 0.48 }),
+    fanDark: new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.45 }),
+    porcelain: new THREE.MeshStandardMaterial({ color: 0x5c2d16, metalness: 0.15, roughness: 0.22 }),
+    metalTrim: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.22 }),
+    breatherBlue: new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, roughness: 0.2 }),
+  };
+}
+
+function disposeGroup(obj) {
+  const geometries = new Set();
+  const materials = new Set();
+  obj.traverse((child) => {
+    if (child.isMesh) {
+      if (child.geometry) geometries.add(child.geometry);
+      if (Array.isArray(child.material)) child.material.forEach(m => materials.add(m));
+      else if (child.material) materials.add(child.material);
+    }
+  });
+  geometries.forEach(g => g.dispose());
+  materials.forEach(m => m.dispose());
+  while (obj.children.length > 0) obj.remove(obj.children[0]);
+}
+
+// ---------------------------------------------------------------------------
+// PARAMETRIC 3D TRANSFORMER BUILDER
+// ---------------------------------------------------------------------------
+function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
+  const g = new THREE.Group();
+
+  const turretH = height * 0.16;
+  const turret = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 1.45, radius * 1.65, turretH, 20),
+    mats.tankSolid
+  );
+  turret.position.y = turretH * 0.5;
+  turret.castShadow = true;
+  g.add(turret);
+
+  const bodyH = height * 0.76;
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.72, radius * 1.0, bodyH, 20),
+    mats.porcelain
+  );
+  body.position.y = turretH + bodyH * 0.5;
+  body.castShadow = true;
+  g.add(body);
+
+  for (let i = 0; i < sheds; i++) {
+    const t = (i + 0.5) / sheds;
+    const rOuter = radius * (1.55 - 0.35 * t);
+    const shed = new THREE.Mesh(
+      new THREE.CylinderGeometry(rOuter * 0.72, rOuter, (bodyH / sheds) * 0.42, 20),
+      mats.porcelain
+    );
+    shed.position.y = turretH + bodyH * t;
+    g.add(shed);
+  }
+
+  const termH = height * 0.14;
+  const term = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.32, radius * 0.38, termH, 14),
+    mats.metalTrim
+  );
+  term.position.y = turretH + bodyH + termH * 0.5;
+  g.add(term);
+
+  if (hasCoronaRing) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 2.5, radius * 0.32, 12, 28),
+      mats.metalTrim
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = turretH + bodyH + termH * 0.18;
+    g.add(ring);
+  }
+
+  return g;
+}
+
+function buildTransformer(spec, reframeCamera = false) {
+  disposeGroup(rootGroup);
+  fanBlades = [];
+
+  const mats = makeMaterials(spec.conductor);
+  const mmToM = 0.001;
+
+  const rating = Math.max(25, Number(spec.rating) || 1000);
+  const hvKv = Math.max(3.3, (Number(spec.hvVolt) || 11000) / 1000);
+  const lvKv = Math.max(0.24, (Number(spec.lvVolt) || 433) / 1000);
+  const bil = Math.max(60, Number(spec.bil) || 95);
+  const vg = String(spec.vectorGroup || 'Dyn11');
+  const cooling = String(spec.cooling || 'ONAN').toUpperCase();
+
+  const coreW = Math.max(100, Number(spec.coreWidth) || 220) * mmToM;
+  const gapRaw = Math.max(12, Number(spec.lvHvGap) || 40) * mmToM;
+  const lvHvGap = Math.min(gapRaw, coreW * 0.45);
+  const lvRadial = Math.max(coreW * 0.12, Math.min(coreW * 0.24, (Number(spec.lvThickness) || 6) * 6 * mmToM));
+  const hvRadial = Math.max(coreW * 0.14, Math.min(coreW * 0.28, Math.max(Number(spec.hvDia) || 8, 6) * 5 * mmToM));
+
+  const coreR = coreW * 0.5;
+  const lvInnerR = coreR * 1.08;
+  const lvOuterR = lvInnerR + lvRadial;
+  const hvInnerR = lvOuterR + lvHvGap;
+  const hvOuterR = hvInnerR + hvRadial;
+
+  const phaseGap = Math.max(coreW * 0.18, lvHvGap * 0.7);
+  const limbSpacing = hvOuterR * 2 + phaseGap;
+
+  const windingH = coreW * 2.35;
+  const yokeH = coreW * 0.88;
+  const windowH = windingH + coreW * 0.45;
+  const baseSkidH = Math.max(0.08, coreW * 0.22);
+
+  const coreBottomY = baseSkidH + 0.05;
+  const limbCenterY = coreBottomY + yokeH + windowH * 0.5;
+  const totalCoreH = yokeH * 2 + windowH;
+
+  const tankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 0.95;
+  const tankD = hvOuterR * 2 + coreW * 0.95;
+  const tankH = totalCoreH + coreW * 0.62;
+  const wallT = Math.max(0.014, coreW * 0.045);
+
+  groups = {
+    core: new THREE.Group(),
+    lv: new THREE.Group(),
+    hv: new THREE.Group(),
+    tank: new THREE.Group(),
+    cover: new THREE.Group(),
+    radiatorsLeft: new THREE.Group(),
+    radiatorsRight: new THREE.Group(),
+    bushings: new THREE.Group(),
+  };
+  Object.values(groups).forEach(g => rootGroup.add(g));
+
+  // ── 1. 3-LIMB STEPPED CRGO CORE ──
+  const limbXs = [-limbSpacing, 0, limbSpacing];
+  for (const lx of limbXs) {
+    const stepSpecs = [
+      [coreW * 0.96, coreW * 0.52],
+      [coreW * 0.78, coreW * 0.78],
+      [coreW * 0.52, coreW * 0.96],
+    ];
+    for (const [sw, sd] of stepSpecs) {
+      const limb = new THREE.Mesh(new THREE.BoxGeometry(sw, windowH, sd), mats.coreSteel);
+      limb.position.set(lx, limbCenterY, 0);
+      limb.castShadow = true;
+      limb.receiveShadow = true;
+      groups.core.add(limb);
+    }
+  }
+
+  const yokeW = limbSpacing * 2 + coreW;
+  for (const yy of [coreBottomY + yokeH * 0.5, coreBottomY + yokeH + windowH + yokeH * 0.5]) {
+    const yoke = new THREE.Mesh(new THREE.BoxGeometry(yokeW, yokeH, coreW * 0.82), mats.coreSteel);
+    yoke.position.set(0, yy, 0);
+    yoke.castShadow = true;
+    groups.core.add(yoke);
+
+    for (const zSign of [-1, 1]) {
+      const clamp = new THREE.Mesh(
+        new THREE.BoxGeometry(yokeW + coreW * 0.25, yokeH * 0.42, coreW * 0.14),
+        mats.coreClamp
+      );
+      clamp.position.set(0, yy, zSign * (coreW * 0.48));
+      clamp.castShadow = true;
+      groups.core.add(clamp);
+    }
+  }
+
+  // ── 2. CONCENTRIC LV WINDINGS & PRESSBOARD BARRIERS ──
+  const lvShape = new THREE.Shape();
+  lvShape.absarc(0, 0, lvOuterR, 0, Math.PI * 2, false);
+  const lvHole = new THREE.Path();
+  lvHole.absarc(0, 0, lvInnerR, 0, Math.PI * 2, true);
+  lvShape.holes.push(lvHole);
+  const lvExtrude = new THREE.ExtrudeGeometry(lvShape, { depth: windingH, bevelEnabled: false, curveSegments: 32 });
+  lvExtrude.rotateX(-Math.PI / 2);
+
+  const barrierR = lvOuterR + lvHvGap * 0.5;
+  const barrierGeo = new THREE.CylinderGeometry(barrierR, barrierR, windingH * 1.06, 32, 1, true);
+  const barrierMat = mats.pressboard.clone();
+  barrierMat.side = THREE.DoubleSide;
+
+  for (const lx of limbXs) {
+    const lvCoil = new THREE.Mesh(lvExtrude, mats.lvCond);
+    lvCoil.position.set(lx, limbCenterY - windingH * 0.5, 0);
+    lvCoil.castShadow = true;
+    groups.lv.add(lvCoil);
+
+    for (const ySign of [-1, 1]) {
+      const ring = new THREE.Mesh(
+        new THREE.CylinderGeometry(lvOuterR * 1.03, lvOuterR * 1.03, coreW * 0.08, 28),
+        mats.pressboard
+      );
+      ring.position.set(lx, limbCenterY + ySign * (windingH * 0.5 + coreW * 0.04), 0);
+      groups.lv.add(ring);
+    }
+
+    const barrier = new THREE.Mesh(barrierGeo, barrierMat);
+    barrier.position.set(lx, limbCenterY, 0);
+    groups.lv.add(barrier);
+  }
+
+  // ── 3. CONCENTRIC HV DISC WINDINGS ──
+  const nDiscs = 8;
+  const discGap = windingH * 0.03;
+  const discH = (windingH - discGap * (nDiscs - 1)) / nDiscs;
+  const hvShape = new THREE.Shape();
+  hvShape.absarc(0, 0, hvOuterR, 0, Math.PI * 2, false);
+  const hvHole = new THREE.Path();
+  hvHole.absarc(0, 0, hvInnerR, 0, Math.PI * 2, true);
+  hvShape.holes.push(hvHole);
+  const hvDiscGeo = new THREE.ExtrudeGeometry(hvShape, { depth: discH, bevelEnabled: false, curveSegments: 32 });
+  hvDiscGeo.rotateX(-Math.PI / 2);
+
+  for (const lx of limbXs) {
+    for (let d = 0; d < nDiscs; d++) {
+      const disc = new THREE.Mesh(hvDiscGeo, mats.hvCond);
+      disc.position.set(lx, limbCenterY - windingH * 0.5 + d * (discH + discGap), 0);
+      disc.castShadow = true;
+      groups.hv.add(disc);
+    }
+    for (let a = 0; a < 6; a++) {
+      const ang = (a / 6) * Math.PI * 2;
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(coreW * 0.06, windingH * 1.04, coreW * 0.06),
+        mats.pressboard
+      );
+      strip.position.set(
+        lx + Math.cos(ang) * (hvOuterR + coreW * 0.03),
+        limbCenterY,
+        Math.sin(ang) * (hvOuterR + coreW * 0.03)
+      );
+      groups.hv.add(strip);
+    }
+  }
+
+  // ── 4. MILD STEEL (MS) MAIN TANK ──
+  const tankMat = tankMode === 'xray' ? mats.tankXray : mats.tankSolid;
+  const tankBaseY = baseSkidH;
+
+  for (const zSign of [-1, 1]) {
+    const skid = new THREE.Mesh(
+      new THREE.BoxGeometry(tankW * 1.04, baseSkidH, coreW * 0.22),
+      mats.coreClamp
+    );
+    skid.position.set(0, baseSkidH * 0.5, zSign * (tankD * 0.36));
+    skid.castShadow = true;
+    groups.tank.add(skid);
+  }
+
+  const bottomPlate = new THREE.Mesh(new THREE.BoxGeometry(tankW, wallT, tankD), tankMat);
+  bottomPlate.position.set(0, tankBaseY + wallT * 0.5, 0);
+  bottomPlate.receiveShadow = true;
+  groups.tank.add(bottomPlate);
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), tankMat);
+  backWall.position.set(0, tankBaseY + tankH * 0.5, -tankD * 0.5 + wallT * 0.5);
+  backWall.castShadow = tankMode !== 'xray';
+  groups.tank.add(backWall);
+
+  for (const xSign of [-1, 1]) {
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, tankH, tankD), tankMat);
+    sideWall.position.set(xSign * (tankW * 0.5 - wallT * 0.5), tankBaseY + tankH * 0.5, 0);
+    sideWall.castShadow = tankMode !== 'xray';
+    groups.tank.add(sideWall);
+  }
+
+  if (tankMode === 'cutaway') {
+    const frameW = tankW * 0.1;
+    const frameBotH = tankH * 0.14;
+    const frameTopH = tankH * 0.1;
+
+    const frontBot = new THREE.Mesh(new THREE.BoxGeometry(tankW, frameBotH, wallT), tankMat);
+    frontBot.position.set(0, tankBaseY + frameBotH * 0.5, tankD * 0.5 - wallT * 0.5);
+    groups.tank.add(frontBot);
+
+    const frontTop = new THREE.Mesh(new THREE.BoxGeometry(tankW, frameTopH, wallT), tankMat);
+    frontTop.position.set(0, tankBaseY + tankH - frameTopH * 0.5, tankD * 0.5 - wallT * 0.5);
+    groups.tank.add(frontTop);
+
+    for (const xSign of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(frameW, tankH, wallT), tankMat);
+      pillar.position.set(xSign * (tankW * 0.5 - frameW * 0.5), tankBaseY + tankH * 0.5, tankD * 0.5 - wallT * 0.5);
+      groups.tank.add(pillar);
+    }
+  } else {
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(tankW, tankH, wallT), tankMat);
+    frontWall.position.set(0, tankBaseY + tankH * 0.5, tankD * 0.5 - wallT * 0.5);
+    groups.tank.add(frontWall);
+  }
+
+  const coverY = tankBaseY + tankH;
+  const coverPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(tankW + wallT * 4, wallT * 1.4, tankD + wallT * 4),
+    tankMode === 'xray' ? mats.tankXray : mats.tankSolid
+  );
+  coverPlate.position.set(0, coverY + wallT * 0.7, 0);
+  coverPlate.castShadow = tankMode !== 'xray';
+  groups.cover.add(coverPlate);
+
+  // ── 5. PRESSED-STEEL RADIATOR BANKS & ONAF/OFAF FANS ──
+  const banksPerSide = rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1);
+  const radH = tankH * 0.74;
+  const radDepth = Math.max(coreW * 0.7, tankD * 0.36);
+  const radSpan = (tankD * 0.82) / banksPerSide;
+  const hasFans = cooling.includes('F');
+
+  for (const side of [-1, 1]) {
+    const radGrp = side === -1 ? groups.radiatorsLeft : groups.radiatorsRight;
+    const xBase = side * (tankW * 0.5 + radDepth * 0.5 + wallT * 2.5);
+
+    for (let b = 0; b < banksPerSide; b++) {
+      const zPos = -tankD * 0.36 + (b + 0.5) * (tankD * 0.72 / banksPerSide);
+
+      for (const yOff of [radH * 0.42, -radH * 0.42]) {
+        const pipe = new THREE.Mesh(
+          new THREE.CylinderGeometry(coreW * 0.07, coreW * 0.07, radDepth * 0.6, 12),
+          mats.radSteel
+        );
+        pipe.rotation.z = Math.PI / 2;
+        pipe.position.set(side * (tankW * 0.5 + radDepth * 0.25), tankBaseY + tankH * 0.5 + yOff, zPos);
+        radGrp.add(pipe);
+      }
+
+      const nFins = 7;
+      for (let f = 0; f < nFins; f++) {
+        const finZ = zPos + ((f / (nFins - 1)) - 0.5) * (radSpan * 0.76);
+        const fin = new THREE.Mesh(
+          new THREE.BoxGeometry(radDepth, radH, Math.max(0.008, radSpan * 0.045)),
+          mats.radSteel
+        );
+        fin.position.set(xBase, tankBaseY + tankH * 0.5, finZ);
+        fin.castShadow = true;
+        radGrp.add(fin);
+      }
+
+      if (hasFans) {
+        const fanR = Math.min(radH * 0.24, radSpan * 0.42);
+        const shroud = new THREE.Mesh(
+          new THREE.TorusGeometry(fanR, fanR * 0.12, 10, 24),
+          mats.fanDark
+        );
+        shroud.rotation.y = Math.PI / 2;
+        shroud.position.set(xBase + side * (radDepth * 0.54), tankBaseY + tankH * 0.46, zPos);
+        radGrp.add(shroud);
+
+        const rotor = new THREE.Group();
+        rotor.position.set(xBase + side * (radDepth * 0.54), tankBaseY + tankH * 0.46, zPos);
+        for (let k = 0; k < 5; k++) {
+          const blade = new THREE.Mesh(
+            new THREE.BoxGeometry(fanR * 0.08, fanR * 0.82, fanR * 0.22),
+            mats.metalTrim
+          );
+          const ang = (k / 5) * Math.PI * 2;
+          blade.position.set(0, Math.cos(ang) * fanR * 0.42, Math.sin(ang) * fanR * 0.42);
+          blade.rotation.x = ang;
+          rotor.add(blade);
+        }
+        radGrp.add(rotor);
+        fanBlades.push(rotor);
+      }
+    }
+  }
+
+  // ── 6. HV & LV BUSHINGS + OIL CONSERVATOR TANK ──
+  const bushTopY = coverY + wallT * 1.4;
+  const hvHeight = Math.max(coreW * 1.15, Math.min(tankH * 1.35, (0.35 + Math.sqrt(hvKv) * 0.14) * (coreW / 0.38)));
+  const hvRadius = Math.max(0.028, coreW * 0.12);
+  const hvSheds = Math.min(20, Math.max(6, Math.round(bil / 75)));
+  const isEHV = hvKv >= 110;
+
+  // 3 HV Bushings (back row)
+  const hvZ = -tankD * 0.22;
+  for (let i = 0; i < 3; i++) {
+    const b = buildBushing(hvHeight, hvRadius, hvSheds, isEHV, mats);
+    b.position.set(limbXs[i] * 0.9, bushTopY, hvZ);
+    if (isEHV) {
+      b.rotation.z = (1 - i) * 0.14;
+      b.rotation.x = -0.08;
+    }
+    groups.bushings.add(b);
+  }
+
+  // HV Neutral Bushing (if HV is Star with Neutral, e.g. YNd11 / YNyn0)
+  if (vg.toUpperCase().startsWith('YN')) {
+    const bn = buildBushing(hvHeight * 0.52, hvRadius * 0.78, Math.max(5, Math.round(hvSheds * 0.5)), false, mats);
+    bn.position.set(-tankW * 0.38, bushTopY, hvZ * 0.1);
+    groups.bushings.add(bn);
+  }
+
+  // 3 LV Bushings (front row)
+  const lvHeight = Math.max(coreW * 0.55, Math.min(hvHeight * 0.48, (0.2 + Math.sqrt(lvKv) * 0.12) * (coreW / 0.38)));
+  const lvRadius = Math.max(0.022, coreW * 0.085);
+  const lvSheds = Math.min(10, Math.max(4, Math.round(lvKv * 0.6 + 4)));
+  const lvZ = tankD * 0.24;
+
+  for (let i = 0; i < 3; i++) {
+    const b = buildBushing(lvHeight, lvRadius, lvSheds, false, mats);
+    b.position.set(limbXs[i] * 0.72, bushTopY, lvZ);
+    groups.bushings.add(b);
+  }
+
+  // LV Neutral Bushing (if LV has 'n' neutral, e.g. Dyn11 / Dyn1 / YNyn0 / Dzn0)
+  if (vg.slice(1).includes('n')) {
+    const bnLv = buildBushing(lvHeight * 0.88, lvRadius * 0.9, Math.max(4, lvSheds - 1), false, mats);
+    bnLv.position.set(-tankW * 0.38, bushTopY, lvZ);
+    groups.bushings.add(bnLv);
+  }
+
+  // Elevated Cylindrical Oil Conservator Tank + Buchholz Pipe + Silica Breather
+  const consR = Math.max(0.11, tankH * 0.14);
+  const consL = Math.max(tankD * 0.82, coreW * 2.1);
+  const consX = tankW * 0.44;
+  const consY = bushTopY + tankH * 0.36;
+  const consZ = -tankD * 0.14;
+
+  const conservator = new THREE.Mesh(
+    new THREE.CylinderGeometry(consR, consR, consL, 24),
+    mats.tankSolid
+  );
+  conservator.rotation.x = Math.PI / 2;
+  conservator.position.set(consX, consY, consZ);
+  conservator.castShadow = true;
+  groups.bushings.add(conservator);
+
+  // End caps on conservator
+  for (const zSign of [-1, 1]) {
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(consR * 1.06, consR * 1.06, wallT * 1.3, 24),
+      mats.coreClamp
+    );
+    cap.rotation.x = Math.PI / 2;
+    cap.position.set(consX, consY, consZ + zSign * (consL * 0.5));
+    groups.bushings.add(cap);
+  }
+
+  // Conservator support brackets
+  for (const zOff of [-consL * 0.3, consL * 0.3]) {
+    const strut = new THREE.Mesh(
+      new THREE.BoxGeometry(wallT * 2.2, consY - bushTopY, wallT * 2.2),
+      mats.coreClamp
+    );
+    strut.position.set(consX, bushTopY + (consY - bushTopY) * 0.5, consZ + zOff);
+    groups.bushings.add(strut);
+  }
+
+  // Buchholz relay connecting pipe & housing
+  const pipeH = consY - bushTopY - consR * 0.7;
+  const buchPipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(coreW * 0.055, coreW * 0.055, Math.max(0.08, pipeH), 12),
+    mats.radSteel
+  );
+  buchPipe.position.set(consX - consR * 0.9, bushTopY + pipeH * 0.5, consZ);
+  groups.bushings.add(buchPipe);
+
+  const buchBox = new THREE.Mesh(
+    new THREE.BoxGeometry(coreW * 0.22, coreW * 0.18, coreW * 0.22),
+    mats.coreClamp
+  );
+  buchBox.position.set(consX - consR * 0.9, bushTopY + pipeH * 0.55, consZ);
+  groups.bushings.add(buchBox);
+
+  // Silica-gel breather cylinder
+  const breather = new THREE.Mesh(
+    new THREE.CylinderGeometry(consR * 0.18, consR * 0.18, consR * 0.8, 14),
+    mats.breatherBlue
+  );
+  breather.position.set(consX + consR * 0.5, consY - consR * 1.45, consZ + consL * 0.42);
+  groups.bushings.add(breather);
+
+  // Compute model bounding sphere for camera framing & explode scaling
+  const bbox = new THREE.Box3().setFromObject(rootGroup);
+  const sphere = new THREE.Sphere();
+  bbox.getBoundingSphere(sphere);
+  modelBounds = {
+    center: sphere.center.clone(),
+    radius: Math.max(sphere.radius, 0.5),
+    scaleUnit: Math.max(tankH, tankW * 0.6),
+  };
+
+  applyLayerVisibility();
+  applyExplode(explodeFactor);
+  updateHud(spec);
+
+  if (reframeCamera) setCameraView('iso');
+}
+
+// ---------------------------------------------------------------------------
+// EXPLODED VIEW, VISIBILITY & CAMERA PRESETS
+// ---------------------------------------------------------------------------
+function applyExplode(t) {
+  explodeFactor = t;
+  const s = modelBounds.scaleUnit || 1.5;
+  if (!groups.core) return;
+
+  groups.cover.position.set(0, t * s * 0.55, 0);
+  groups.bushings.position.set(0, t * s * 0.75, 0);
+  groups.radiatorsLeft.position.set(-t * s * 0.55, 0, 0);
+  groups.radiatorsRight.position.set(t * s * 0.55, 0, 0);
+  groups.hv.position.set(0, t * s * 0.18, t * s * 0.42);
+  groups.lv.position.set(0, t * s * 0.08, t * s * 0.18);
+  groups.tank.position.set(0, 0, -t * s * 0.35);
+}
+
+function applyLayerVisibility() {
+  if (!groups.core) return;
+  const tankVis = document.getElementById('vis_tank').checked && tankMode !== 'hidden';
+  groups.tank.visible = tankVis;
+  groups.cover.visible = tankVis;
+
+  const radVis = document.getElementById('vis_radiators').checked;
+  groups.radiatorsLeft.visible = radVis;
+  groups.radiatorsRight.visible = radVis;
+
+  groups.bushings.visible = document.getElementById('vis_bushings').checked;
+  groups.hv.visible = document.getElementById('vis_hv').checked;
+  groups.lv.visible = document.getElementById('vis_lv').checked;
+  groups.core.visible = document.getElementById('vis_core').checked;
+}
+
+function setCameraView(preset) {
+  const c = modelBounds.center;
+  const r = modelBounds.radius;
+  controls.target.copy(c);
+
+  if (preset === 'front') {
+    camera.position.set(c.x, c.y + r * 0.08, c.z + r * 2.35);
+  } else if (preset === 'top') {
+    camera.position.set(c.x, c.y + r * 2.55, c.z + r * 0.25);
+  } else if (preset === 'windings') {
+    controls.target.set(0, c.y * 0.78, 0);
+    camera.position.set(r * 0.55, c.y * 0.85, r * 1.45);
+  } else {
+    // Isometric 3/4 view
+    camera.position.set(c.x + r * 1.55, c.y + r * 0.95, c.z + r * 1.85);
+  }
+  controls.update();
+}
+
+// ---------------------------------------------------------------------------
+// HUD & SIDEBAR SYNC
+// ---------------------------------------------------------------------------
+function updateHud(spec) {
+  const rating = Number(spec.rating) || 0;
+  const hvKv = ((Number(spec.hvVolt) || 0) / 1000).toFixed(1).replace(/\.0$/, '');
+  const lvKv = ((Number(spec.lvVolt) || 0) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+
+  document.getElementById('hudTitle').textContent = `${rating.toLocaleString('en-IN')} kVA · ${spec.vectorGroup}`;
+  document.getElementById('hudWo').textContent = spec.workOrder || 'DRAFT';
+
+  const rows = [
+    ['Voltage Ratio', `${hvKv} / ${lvKv} kV`],
+    ['Cooling / BIL', `${spec.cooling} · ${spec.bil} kV`],
+    ['Core Width', `${Number(spec.coreWidth).toFixed(1)} mm (${spec.coreGrade || 'CRGO'})`],
+    ['LV / HV Turns', `${spec.lvTurns ?? '—'} / ${spec.hvTurns ?? '—'}`],
+    ['LV–HV Gap', `${Number(spec.lvHvGap).toFixed(1)} mm`],
+    ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],
+  ];
+  if (spec.totalCost) rows.push(['Est. Cost', spec.totalCost]);
+
+  document.getElementById('hudGrid').innerHTML = rows
+    .map(([k, v]) => `<div class="hud-k">${k}</div><div class="hud-v">${v}</div>`)
+    .join('');
+}
+
+const INPUT_KEYS = [
+  'rating', 'workOrder', 'hvVolt', 'lvVolt', 'bil', 'vectorGroup',
+  'cooling', 'conductor', 'coreWidth', 'lvTurns', 'lvWidth',
+  'lvThickness', 'hvDia', 'lvHvGap', 'lvEdgeStrip', 'coreGrade',
+];
+
+function syncInputsFromSpec(spec) {
+  for (const key of INPUT_KEYS) {
+    const el = document.getElementById(`p_${key}`);
+    if (el && spec[key] !== undefined && spec[key] !== null) {
+      el.value = spec[key];
+    }
+  }
+}
+
+function readSpecFromInputs() {
+  const next = { ...activeSpec };
+  for (const key of INPUT_KEYS) {
+    const el = document.getElementById(`p_${key}`);
+    if (!el) continue;
+    next[key] = el.type === 'number' ? parseFloat(el.value) || 0 : el.value;
+  }
+  return next;
+}
+
+function applyExternalSpec(incoming) {
+  activeSpec = { ...activeSpec, ...incoming };
+  syncInputsFromSpec(activeSpec);
+  buildTransformer(activeSpec, true);
+}
+
+// ---------------------------------------------------------------------------
+// EVENT LISTENERS
+// ---------------------------------------------------------------------------
+document.querySelectorAll('[data-preset]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.preset;
+    if (!PRESETS[key]) return;
+    document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    applyExternalSpec(PRESETS[key]);
+  });
+});
+
+for (const key of INPUT_KEYS) {
+  const el = document.getElementById(`p_${key}`);
+  if (el) {
+    el.addEventListener('change', () => {
+      activeSpec = readSpecFromInputs();
+      buildTransformer(activeSpec, false);
+    });
+  }
+}
+
+document.querySelectorAll('[data-tank]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    tankMode = btn.dataset.tank;
+    document.querySelectorAll('[data-tank]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    buildTransformer(activeSpec, false);
+  });
+});
+
+document.querySelectorAll('[data-cam]').forEach((btn) => {
+  btn.addEventListener('click', () => setCameraView(btn.dataset.cam));
+});
+
+const explodeSlider = document.getElementById('explodeSlider');
+const explodeVal = document.getElementById('explodeVal');
+explodeSlider.addEventListener('input', () => {
+  const pct = Number(explodeSlider.value);
+  explodeVal.textContent = `${pct}%`;
+  applyExplode(pct / 100);
+});
+
+['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_core'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', applyLayerVisibility);
+});
+
+document.getElementById('snapshotBtn').addEventListener('click', () => {
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Optimus_Prime_3D_${Math.round(activeSpec.rating || 0)}kVA_${activeSpec.workOrder || 'CAD'}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+// ---------------------------------------------------------------------------
+// RESIZE & PARENT BRIDGE (index.html <-> viewer3d.html)
+// ---------------------------------------------------------------------------
+function resizeRenderer() {
+  const w = Math.max(host.clientWidth, 1);
+  const h = Math.max(host.clientHeight, 1);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+
+window.addEventListener('resize', resizeRenderer);
+new ResizeObserver(resizeRenderer).observe(host);
+
+window.addEventListener('message', (event) => {
+  if (event.origin !== window.location.origin) return;
+  if (!event.data || typeof event.data !== 'object') return;
+  if (event.data.type === 'UPDATE_TRANSFORMER' && event.data.payload) {
+    applyExternalSpec(event.data.payload);
+  } else if (event.data.type === 'RESIZE_VIEWER') {
+    resizeRenderer();
+    setCameraView('iso');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// INITIALIZE & ANIMATE
+// ---------------------------------------------------------------------------
+syncInputsFromSpec(activeSpec);
+resizeRenderer();
+buildTransformer(activeSpec, true);
+
+// Notify parent iframe host that 3D viewer is ready for live /predict data
+if (window.parent && window.parent !== window) {
+  window.parent.postMessage({ type: 'VIEWER3D_READY' }, window.location.origin);
+}
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  for (const rotor of fanBlades) {
+    rotor.rotation.x += dt * 7.5;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
