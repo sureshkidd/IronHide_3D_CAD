@@ -1010,6 +1010,10 @@ function renderResults(data, reqPayload) {
     conductor: spec.Conductor_Material,
     coreGrade: spec.Core_Grade,
     coreWidth: hybrid.Core_Width.value,
+    stackingFactor: meta.stacking_factor,
+    windowHeight: (spec.Window_Height_min && spec.Window_Height_max)
+      ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2)
+      : null,
     fluxDensity: hybrid.Flux_Density.value,
     lvTurns: meta.lv_turns_rounded,
     hvTurns: meta.hv_turns_derived,

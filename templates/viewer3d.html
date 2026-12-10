@@ -7,20 +7,24 @@
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
-      --panel-bg: rgba(255, 255, 255, 0.90);
+      --panel-bg: rgba(255, 255, 255, 0.93);
       --panel-border: rgba(15, 23, 42, 0.14);
       --panel-text: #0f172a;
       --panel-muted: #475569;
+      --row-hover: rgba(37, 99, 235, 0.08);
+      --row-active: rgba(37, 99, 235, 0.16);
       --accent: #1d4ed8;
       --accent-soft: #2563eb;
       --btn-hover: rgba(15, 23, 42, 0.08);
     }
     body.dark-theme {
       --vp-bg: radial-gradient(circle at 50% 42%, #1e293b 0%, #0b1324 78%);
-      --panel-bg: rgba(15, 23, 42, 0.88);
+      --panel-bg: rgba(15, 23, 42, 0.91);
       --panel-border: rgba(148, 163, 184, 0.25);
       --panel-text: #f8fafc;
       --panel-muted: #94a3b8;
+      --row-hover: rgba(56, 189, 248, 0.10);
+      --row-active: rgba(56, 189, 248, 0.22);
       --accent: #38bdf8;
       --accent-soft: #2563eb;
       --btn-hover: rgba(51, 65, 85, 0.8);
@@ -119,9 +123,28 @@
       overflow: hidden;
       transition: background 0.25s ease;
     }
-    #canvasHost {
+    #canvasHost, #labelHost {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
+    }
+    #labelHost {
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* 3D CAD Dimension Callout Pills */
+    .cad-dim-label {
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      border: 1px solid var(--accent);
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
     }
 
     /* Floating Top Toolbar */
@@ -133,60 +156,205 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: .42rem;
+      gap: .4rem;
       pointer-events: none;
-      z-index: 10;
+      z-index: 12;
     }
     .ctrl-group {
       pointer-events: auto;
       display: inline-flex;
       align-items: center;
-      gap: .26rem;
+      gap: .24rem;
       background: var(--panel-bg);
       backdrop-filter: blur(8px);
       border: 1px solid var(--panel-border);
       border-radius: 8px;
-      padding: .26rem .4rem;
+      padding: .24rem .38rem;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
     }
     .ctrl-label {
-      font-size: .67rem;
+      font-size: .66rem;
       color: var(--panel-muted);
       font-weight: 700;
-      padding: 0 .22rem;
+      padding: 0 .2rem;
       text-transform: uppercase;
     }
     .tbtn {
-      padding: .24rem .48rem;
+      padding: .23rem .46rem;
       border-radius: 6px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--panel-text);
-      font-size: .72rem;
+      font-size: .71rem;
       font-weight: 600;
       cursor: pointer;
     }
     .tbtn:hover { background: var(--btn-hover); }
     .tbtn.active { background: var(--accent-soft); border-color: #60a5fa; color: #fff; }
+    .tbtn.bay-btn.active { background: #0f766e; border-color: #2dd4bf; color: #fff; }
 
     .explode-wrap {
       display: inline-flex;
       align-items: center;
-      gap: .38rem;
-      padding: 0 .22rem;
+      gap: .35rem;
+      padding: 0 .2rem;
     }
     .explode-wrap input[type="range"] {
-      width: 86px;
+      width: 78px;
       accent-color: var(--accent-soft);
       cursor: pointer;
     }
     .explode-val {
-      font-size: .72rem;
+      font-size: .71rem;
       color: var(--accent);
       font-weight: 700;
-      min-width: 30px;
+      min-width: 28px;
       text-align: right;
     }
+
+    /* ── Bay 1: Core Cutting & Stacking Cut-List Drawer ── */
+    #coreBayDrawer {
+      position: absolute;
+      top: 54px;
+      right: 12px;
+      width: 410px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100% - 110px);
+      display: none;
+      flex-direction: column;
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+      z-index: 11;
+      overflow: hidden;
+    }
+    #coreBayDrawer.open { display: flex; }
+
+    .bay-header {
+      padding: .6rem .8rem;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+    }
+    .bay-header h2 {
+      font-size: .8rem;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: .2px;
+    }
+    .bay-controls {
+      display: flex;
+      align-items: center;
+      gap: .35rem;
+    }
+    .bay-select {
+      height: 25px;
+      border-radius: 5px;
+      border: 1px solid var(--panel-border);
+      background: transparent;
+      color: var(--panel-text);
+      font-size: .71rem;
+      font-weight: 700;
+      padding: 0 .35rem;
+      cursor: pointer;
+    }
+    .bay-select option {
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
+    .bay-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: .35rem;
+      padding: .5rem .8rem;
+      border-bottom: 1px solid var(--panel-border);
+      font-size: .68rem;
+    }
+    .kpi-box {
+      padding: .28rem .35rem;
+      border-radius: 6px;
+      border: 1px solid var(--panel-border);
+    }
+    .kpi-k { color: var(--panel-muted); font-size: .63rem; }
+    .kpi-v { color: var(--panel-text); font-weight: 800; font-size: .74rem; margin-top: 1px; }
+
+    #packetInspector {
+      display: none;
+      padding: .42rem .8rem;
+      background: var(--row-active);
+      border-bottom: 1px solid var(--panel-border);
+      font-size: .71rem;
+      font-weight: 600;
+      color: var(--panel-text);
+      justify-content: space-between;
+      align-items: center;
+      gap: .4rem;
+    }
+    #packetInspector.visible { display: flex; }
+
+    .cutlist-scroll {
+      overflow-y: auto;
+      flex: 1;
+    }
+    .cutlist-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .71rem;
+    }
+    .cutlist-table th {
+      position: sticky;
+      top: 0;
+      background: var(--panel-bg);
+      color: var(--panel-muted);
+      font-weight: 700;
+      text-align: right;
+      padding: .34rem .42rem;
+      border-bottom: 1px solid var(--panel-border);
+      white-space: nowrap;
+    }
+    .cutlist-table th:first-child,
+    .cutlist-table td:first-child { text-align: center; }
+    .cutlist-table td {
+      padding: .3rem .42rem;
+      text-align: right;
+      border-bottom: 1px solid var(--panel-border);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cutlist-table tbody tr:hover { background: var(--row-hover); }
+    .cutlist-table tbody tr.selected {
+      background: var(--row-active);
+      color: var(--accent);
+      font-weight: 800;
+    }
+
+    .bay-footer {
+      padding: .5rem .8rem;
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+      font-size: .68rem;
+      color: var(--panel-muted);
+    }
+    .csv-btn {
+      padding: .32rem .7rem;
+      border-radius: 6px;
+      border: none;
+      background: #16a34a;
+      color: #fff;
+      font-size: .73rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .csv-btn:hover { background: #15803d; }
 
     /* Layer Toggles (Bottom-Right) */
     .layers-bar {
@@ -359,6 +527,7 @@
   <!-- ── 3D VIEWPORT ── -->
   <div id="viewportWrap">
     <div id="canvasHost"></div>
+    <div id="labelHost"></div>
 
     <div class="top-bar">
       <div class="ctrl-group">
@@ -385,12 +554,66 @@
         <button class="tbtn" data-cam="windings">Windings</button>
       </div>
 
+      <!-- Manufacturing Bays Toolbar (Extensible for Bays 2, 3, 4) -->
       <div class="ctrl-group">
+        <span class="ctrl-label">Bays</span>
+        <button class="tbtn bay-btn" id="bayCoreBtn" title="Open Core Cutting & Stacking Cut-List">⚙️ Bay 1: Core Cut-List</button>
+      </div>
+
+      <div class="ctrl-group">
+        <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn active" id="edgesToggleBtn" title="Toggle SolidWorks CAD edge outlines">Edges</button>
         <button class="tbtn" id="themeToggleBtn" title="Switch Light / Dark studio backdrop">🌙 Dark</button>
         <button class="tbtn" id="snapshotBtn" title="Download high-res PNG render">📷 PNG</button>
       </div>
     </div>
+
+    <!-- ── BAY 1: CORE CUTTING & STACKING DRAWER ── -->
+    <section id="coreBayDrawer" aria-label="Core Cutting and Stacking Bay">
+      <div class="bay-header">
+        <h2>⚙️ Bay 1 · CRGO Core Cut-List</h2>
+        <div class="bay-controls">
+          <select id="coreStepsSelect" class="bay-select" title="Number of circular-inscribed core steps">
+            <option value="auto">Auto Steps</option>
+            <option value="5">5 Steps</option>
+            <option value="7">7 Steps</option>
+            <option value="9">9 Steps</option>
+            <option value="11">11 Steps</option>
+          </select>
+          <button type="button" class="tbtn" id="coreFocusBtn" title="Isolate bare core assembly">Core Focus</button>
+          <button type="button" class="tbtn" id="closeCoreBayBtn" title="Close panel">✕</button>
+        </div>
+      </div>
+
+      <div class="bay-kpis" id="coreBayKpis"></div>
+
+      <div id="packetInspector">
+        <span id="packetInspectorText">Click any core step in 3D or table to inspect</span>
+        <button type="button" class="tbtn" id="clearPacketBtn">Clear</button>
+      </div>
+
+      <div class="cutlist-scroll">
+        <table class="cutlist-table">
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Width<br>(mm)</th>
+              <th>Stack<br>(mm)</th>
+              <th>Limb L<br>(mm)</th>
+              <th>Yoke L<br>(mm)</th>
+              <th>Layers</th>
+              <th>Mass<br>(kg)</th>
+            </tr>
+          </thead>
+          <tbody id="coreCutlistBody"></tbody>
+        </table>
+      </div>
+
+      <div class="bay-footer">
+        <span>45° Mitered + V-Notch · Click packet to highlight</span>
+        <button type="button" class="csv-btn" id="exportCoreCsvBtn">⬇ Export Cut-List (.CSV)</button>
+      </div>
+    </section>
 
     <div id="hud">
       <div class="hud-title">
@@ -400,7 +623,7 @@
       <div class="hud-grid" id="hudGrid"></div>
     </div>
 
-    <div class="hint">Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom to Cursor</div>
+    <div class="hint">Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom to Cursor · Click Core Step: Inspect</div>
 
     <div class="layers-bar">
       <label class="layer-chk"><input type="checkbox" id="vis_tank" checked /> Tank</label>
@@ -417,12 +640,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 const IS_EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
 if (IS_EMBED) document.body.classList.add('embed-mode');
 
 // ---------------------------------------------------------------------------
-// PRESETS (Calibrated to Optimus Prime v4.4 outputs)
+// PRESETS & CRGO MATERIAL CONSTANTS
 // ---------------------------------------------------------------------------
 const PRESETS = {
   '200kva': {
@@ -471,11 +695,29 @@ const COOLING_LABELS = {
   KNAF: 'KNAF (Ester Forced Air Fans)',
 };
 
+// Standard CRGO lamination sheet thickness (mm) by grade
+const CRGO_SHEET_THICKNESS_MM = {
+  'ZDKH': 0.23,
+  'Hi-B': 0.23,
+  'M4': 0.27,
+  'NL-M4': 0.27,
+  'M5': 0.30,
+  'M6': 0.35,
+  'AMST': 0.35,
+};
+
+const CRGO_DENSITY_KG_PER_MM3 = 7650 / 1e9; // 7,650 kg/m³
+
 let activeSpec = { ...PRESETS['25mva'] };
 let tankMode = 'cutaway';
 let explodeFactor = 0.0;
 let showCadEdges = true;
+let showDims = false;
 let isDarkTheme = false;
+let coreStepOverride = 'auto';
+let selectedPacketIdx = -1;
+let currentCoreCutPlan = null;
+let savedLayerVisibility = null;
 
 try {
   const cached = sessionStorage.getItem('optimus_latest_3d_spec');
@@ -483,9 +725,10 @@ try {
 } catch (_) {}
 
 // ---------------------------------------------------------------------------
-// THREE.JS SCENE, STUDIO IBL ENVIRONMENT & LIGHTING
+// THREE.JS SCENE, STUDIO IBL & CSS2D DIMENSION RENDERER
 // ---------------------------------------------------------------------------
 const host = document.getElementById('canvasHost');
+const labelHost = document.getElementById('labelHost');
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 250);
@@ -497,7 +740,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 host.appendChild(renderer.domElement);
 
-// Procedural Studio IBL (SolidWorks / KeyShot style metallic reflections with zero external HDRI)
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.left = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+labelHost.appendChild(labelRenderer.domElement);
+
 const pmrem = new THREE.PMREMGenerator(renderer);
 const studioEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = studioEnv;
@@ -535,7 +784,6 @@ const rimLight = new THREE.DirectionalLight(0xfef3c7, 0.4);
 rimLight.position.set(0, 7, -13);
 scene.add(rimLight);
 
-// Ground grid & contact shadow receiver
 let grid = new THREE.GridHelper(28, 36, 0x94a3b8, 0xcbd5e1);
 grid.position.y = 0;
 scene.add(grid);
@@ -555,17 +803,25 @@ scene.add(rootGroup);
 let groups = {};
 let fanBlades = [];
 let cadEdgeLines = [];
+let corePacketMeshes = []; // Indexed by packet step k -> [mesh, ...]
+let coreDefaultMat = null;
+let coreHighlightMat = null;
 let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0 };
 
-// Shared CAD edge line material (SolidWorks shaded-with-edges)
 const cadEdgeMat = new THREE.LineBasicMaterial({
   color: 0x1e293b,
   transparent: true,
   opacity: 0.68,
 });
 
+const dimLineMat = new THREE.LineBasicMaterial({
+  color: 0x1d4ed8,
+  transparent: true,
+  opacity: 0.9,
+});
+
 // ---------------------------------------------------------------------------
-// PROCEDURAL PBR TEXTURES (CRGO LAMINATIONS & WINDING TURNS)
+// PROCEDURAL PBR TEXTURES
 // ---------------------------------------------------------------------------
 function createLaminationTexture() {
   const c = document.createElement('canvas');
@@ -619,6 +875,13 @@ function makeMaterials(conductor) {
       metalness: 0.84,
       roughness: 0.30,
     }),
+    coreHighlight: new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.52,
+      metalness: 0.65,
+      roughness: 0.25,
+    }),
     coreClamp: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.38 }),
     lvCond: new THREE.MeshStandardMaterial({
       map: windTex,
@@ -642,7 +905,6 @@ function makeMaterials(conductor) {
       roughness: 0.20,
     }),
     pressboard: new THREE.MeshStandardMaterial({ color: 0xd9a875, metalness: 0.04, roughness: 0.80 }),
-    // Industrial Light Admiralty Grey (IS 5 Shade 631 / RAL 7035) for crisp CAD edge contrast
     tankSolid: new THREE.MeshStandardMaterial({ color: 0xb4bdc6, metalness: 0.36, roughness: 0.46 }),
     tankXray: new THREE.MeshPhysicalMaterial({
       color: 0x3b82f6,
@@ -663,7 +925,6 @@ function makeMaterials(conductor) {
   };
 }
 
-// Helper to create a mesh with SolidWorks Shaded-with-Edges crease lines
 function addCadMesh(parent, geometry, material, opts = {}) {
   const {
     edges = true,
@@ -694,11 +955,14 @@ function disposeGroup(obj) {
   const textures = new Set();
 
   obj.traverse((child) => {
+    if (child.isCSS2DObject && child.element && child.element.parentNode) {
+      child.element.parentNode.removeChild(child.element);
+    }
     if (child.isInstancedMesh && typeof child.dispose === 'function') {
       child.dispose();
     }
     if (child.geometry) geometries.add(child.geometry);
-    if (child.material && child.material !== cadEdgeMat) {
+    if (child.material && child.material !== cadEdgeMat && child.material !== dimLineMat) {
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
         materials.add(m);
@@ -712,6 +976,294 @@ function disposeGroup(obj) {
   textures.forEach(t => t.dispose());
   materials.forEach(m => m.dispose());
   while (obj.children.length > 0) obj.remove(obj.children[0]);
+}
+
+// ---------------------------------------------------------------------------
+// BAY 1: MULTI-STEP CRGO CORE PACKET CALCULATOR & 45° MITERED BUILDER
+// ---------------------------------------------------------------------------
+function resolveStepCount(coreWidthMm) {
+  if (coreStepOverride !== 'auto') return parseInt(coreStepOverride, 10);
+  if (coreWidthMm < 180) return 5;
+  if (coreWidthMm < 300) return 7;
+  if (coreWidthMm < 430) return 9;
+  return 11;
+}
+
+function computeCoreCutPlan(spec, windowHeightMm, limbPitchMm) {
+  const D = Math.max(80, Number(spec.coreWidth) || 220);
+  const R = D * 0.5;
+  const nSteps = resolveStepCount(D);
+  const grade = String(spec.coreGrade || 'M4');
+  const sheetThk = CRGO_SHEET_THICKNESS_MM[grade] || 0.27;
+  const sf = Number(spec.stackingFactor) || 0.95;
+  const widthSnap = D < 200 ? 1.0 : 5.0;
+
+  const packets = [];
+  let prevY = 0;
+  let grossAreaMm2 = 0;
+  let totalCoreMassKg = 0;
+  let totalLayers = 0;
+  let totalPlates = 0;
+
+  for (let k = 0; k < nSteps; k++) {
+    const theta = ((k + 1) / (nSteps + 0.65)) * (Math.PI * 0.5);
+    const yOuter = R * Math.sin(theta);
+    const halfStack = yOuter - prevY;
+    const totalStackMm = k === 0 ? 2 * yOuter : 2 * halfStack;
+
+    const rawW = 2 * Math.sqrt(Math.max(0, R * R - yOuter * yOuter));
+    let widthMm = k === 0
+      ? Math.round(D * 10) / 10
+      : Math.max(widthSnap * 4, Math.floor(rawW / widthSnap) * widthSnap);
+    if (k > 0 && widthMm >= packets[k - 1].widthMm) {
+      widthMm = Math.max(widthSnap * 3, packets[k - 1].widthMm - widthSnap);
+    }
+
+    // Mean sheared lengths (45° mitered corners + V-notch center limb)
+    const limbMeanLenMm = windowHeightMm + widthMm;
+    const yokeMeanLenMm = 2 * limbPitchMm;
+
+    const areaMm2 = widthMm * totalStackMm;
+    const layers = Math.max(1, Math.round(totalStackMm / sheetThk));
+    // 3 limb plates + 2 yoke plates per lamination layer
+    const shearedPlates = layers * 5;
+
+    const volMm3 = areaMm2 * (3 * limbMeanLenMm + 2 * yokeMeanLenMm) * sf;
+    const massKg = volMm3 * CRGO_DENSITY_KG_PER_MM3;
+
+    grossAreaMm2 += areaMm2;
+    totalCoreMassKg += massKg;
+    totalLayers += layers;
+    totalPlates += shearedPlates;
+
+    packets.push({
+      step: k + 1,
+      isCenter: k === 0,
+      widthMm: Number(widthMm.toFixed(1)),
+      halfStackMm: Number(halfStack.toFixed(2)),
+      totalStackMm: Number(totalStackMm.toFixed(2)),
+      zInnerMm: Number(prevY.toFixed(2)),
+      zOuterMm: Number(yOuter.toFixed(2)),
+      limbMeanLenMm: Math.round(limbMeanLenMm),
+      yokeMeanLenMm: Math.round(yokeMeanLenMm),
+      layers,
+      shearedPlates,
+      massKg: Number(massKg.toFixed(1)),
+    });
+
+    prevY = yOuter;
+  }
+
+  const netAreaMm2 = grossAreaMm2 * sf;
+  const maxDepthMm = prevY * 2;
+
+  return {
+    workOrder: spec.workOrder || 'DRAFT',
+    ratingKva: Number(spec.rating) || 0,
+    coreGrade: grade,
+    sheetThicknessMm: sheetThk,
+    stackingFactor: sf,
+    coreWidthMm: Number(D.toFixed(2)),
+    maxDepthMm: Number(maxDepthMm.toFixed(1)),
+    windowHeightMm: Math.round(windowHeightMm),
+    limbPitchMm: Math.round(limbPitchMm),
+    nSteps,
+    grossAreaCm2: Number((grossAreaMm2 / 100).toFixed(1)),
+    netAreaCm2: Number((netAreaMm2 / 100).toFixed(1)),
+    totalCoreMassKg: Math.round(totalCoreMassKg),
+    totalLayers,
+    totalPlates,
+    packets,
+  };
+}
+
+// Create a 45° mitered limb or yoke prism extruded along Z
+function createMiteredLimbGeometry(w, windowH, depthZ, kind) {
+  const hw = w * 0.5;
+  const hWin = windowH * 0.5;
+  const shape = new THREE.Shape();
+
+  if (kind === 'left') {
+    // Outer edge on -X, inner window edge on +X; 45° miters at top and bottom
+    shape.moveTo(-hw, -hWin - w);
+    shape.lineTo(hw, -hWin);
+    shape.lineTo(hw, hWin);
+    shape.lineTo(-hw, hWin + w);
+    shape.closePath();
+  } else if (kind === 'right') {
+    // Outer edge on +X, inner window edge on -X; 45° miters at top and bottom
+    shape.moveTo(-hw, -hWin);
+    shape.lineTo(hw, -hWin - w);
+    shape.lineTo(hw, hWin + w);
+    shape.lineTo(-hw, hWin);
+    shape.closePath();
+  } else {
+    // Center limb: 90° V-tips at top & bottom mating into yoke V-notches
+    shape.moveTo(-hw, -hWin);
+    shape.lineTo(0, -hWin - hw);
+    shape.lineTo(hw, -hWin);
+    shape.lineTo(hw, hWin);
+    shape.lineTo(0, hWin + hw);
+    shape.lineTo(-hw, hWin);
+    shape.closePath();
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: depthZ, bevelEnabled: false });
+  geo.translate(0, 0, -depthZ * 0.5);
+  return geo;
+}
+
+function createMiteredYokeGeometry(limbPitch, w, depthZ, isTop) {
+  const hw = w * 0.5;
+  const s = isTop ? 1 : -1;
+  const shape = new THREE.Shape();
+
+  // Inner window face at y = 0; outer yoke back at y = s * w; center V-notch at x = 0
+  if (isTop) {
+    shape.moveTo(-limbPitch + hw, 0);
+    shape.lineTo(-hw, 0);
+    shape.lineTo(0, hw);
+    shape.lineTo(hw, 0);
+    shape.lineTo(limbPitch - hw, 0);
+    shape.lineTo(limbPitch + hw, w);
+    shape.lineTo(-limbPitch - hw, w);
+    shape.closePath();
+  } else {
+    shape.moveTo(-limbPitch - hw, -w);
+    shape.lineTo(limbPitch + hw, -w);
+    shape.lineTo(limbPitch - hw, 0);
+    shape.lineTo(hw, 0);
+    shape.lineTo(0, -hw);
+    shape.lineTo(-hw, 0);
+    shape.lineTo(-limbPitch + hw, 0);
+    shape.closePath();
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: depthZ, bevelEnabled: false });
+  geo.translate(0, 0, -depthZ * 0.5);
+  return geo;
+}
+
+function selectCorePacket(idx) {
+  selectedPacketIdx = idx;
+
+  // Update 3D materials
+  if (coreDefaultMat && coreHighlightMat) {
+    corePacketMeshes.forEach((meshes, k) => {
+      const mat = k === idx ? coreHighlightMat : coreDefaultMat;
+      for (const m of meshes) m.material = mat;
+    });
+  }
+
+  // Sync Cut-List table row highlight
+  document.querySelectorAll('#coreCutlistBody tr').forEach((tr) => {
+    tr.classList.toggle('selected', Number(tr.dataset.idx) === idx);
+  });
+
+  // Update inspector banner
+  const insp = document.getElementById('packetInspector');
+  const txt = document.getElementById('packetInspectorText');
+  if (idx >= 0 && currentCoreCutPlan && currentCoreCutPlan.packets[idx]) {
+    const p = currentCoreCutPlan.packets[idx];
+    txt.textContent =
+      `Step #${p.step}: Width ${p.widthMm} mm · Stack ${p.totalStackMm} mm · ` +
+      `Limb ${p.limbMeanLenMm} mm / Yoke ${p.yokeMeanLenMm} mm · ${p.shearedPlates} plates · ${p.massKg} kg`;
+    insp.classList.add('visible');
+  } else {
+    insp.classList.remove('visible');
+  }
+}
+
+function renderCoreBayUI(plan) {
+  document.getElementById('coreBayKpis').innerHTML = `
+    <div class="kpi-box"><div class="kpi-k">Grade / Thk</div><div class="kpi-v">${plan.coreGrade} · ${plan.sheetThicknessMm}mm</div></div>
+    <div class="kpi-box"><div class="kpi-k">Net Core Area</div><div class="kpi-v">${plan.netAreaCm2} cm²</div></div>
+    <div class="kpi-box"><div class="kpi-k">Total Plates</div><div class="kpi-v">${plan.totalPlates.toLocaleString('en-IN')}</div></div>
+    <div class="kpi-box"><div class="kpi-k">Core Weight</div><div class="kpi-v">${plan.totalCoreMassKg.toLocaleString('en-IN')} kg</div></div>
+  `;
+
+  document.getElementById('coreCutlistBody').innerHTML = plan.packets
+    .map((p, idx) => `
+      <tr data-idx="${idx}" class="${idx === selectedPacketIdx ? 'selected' : ''}">
+        <td>#${p.step}${p.isCenter ? ' (C)' : ''}</td>
+        <td>${p.widthMm.toFixed(1)}</td>
+        <td>${p.totalStackMm.toFixed(1)}</td>
+        <td>${p.limbMeanLenMm}</td>
+        <td>${p.yokeMeanLenMm}</td>
+        <td>${p.layers}</td>
+        <td>${p.massKg.toFixed(1)}</td>
+      </tr>
+    `)
+    .join('');
+
+  document.querySelectorAll('#coreCutlistBody tr').forEach((tr) => {
+    tr.addEventListener('click', () => {
+      const idx = Number(tr.dataset.idx);
+      selectCorePacket(selectedPacketIdx === idx ? -1 : idx);
+      if (!document.getElementById('coreBayDrawer').classList.contains('open')) {
+        toggleCoreBayDrawer(true);
+      }
+    });
+  });
+
+  selectCorePacket(selectedPacketIdx >= plan.packets.length ? -1 : selectedPacketIdx);
+}
+
+function exportCoreCutListCsv() {
+  if (!currentCoreCutPlan) return;
+  const p = currentCoreCutPlan;
+  const lines = [
+    ['Optimus Prime v4.4 - CRGO Core Cutting & Stacking Cut-List'],
+    ['Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva, 'Core Grade', p.coreGrade],
+    ['Sheet Thickness (mm)', p.sheetThicknessMm, 'Stacking Factor', p.stackingFactor, 'Core Width D (mm)', p.coreWidthMm],
+    ['Window Height (mm)', p.windowHeightMm, 'Limb Pitch (mm)', p.limbPitchMm, 'Total Steps', p.nSteps],
+    ['Gross Stepped Area (cm2)', p.grossAreaCm2, 'Net Core Area (cm2)', p.netAreaCm2, 'Total Core Weight (kg)', p.totalCoreMassKg],
+    [],
+    ['Step_No', 'Position', 'Width_mm', 'Single_Half_Stack_mm', 'Total_Packet_Stack_mm', 'Limb_Mean_Length_mm', 'Yoke_Mean_Length_mm', 'Lamination_Layers', 'Total_Sheared_Plates', 'Packet_Mass_kg'],
+  ];
+
+  for (const row of p.packets) {
+    lines.push([
+      row.step,
+      row.isCenter ? 'Center' : 'Front+Back Pair',
+      row.widthMm,
+      row.halfStackMm,
+      row.totalStackMm,
+      row.limbMeanLenMm,
+      row.yokeMeanLenMm,
+      row.layers,
+      row.shearedPlates,
+      row.massKg,
+    ]);
+  }
+
+  const csv = lines.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Optimus_Prime_Core_CutList_${Math.round(p.ratingKva)}kVA_${p.workOrder}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// 3D CAD DIMENSION CALLOUTS (CSS2DObject + Leader Lines)
+// ---------------------------------------------------------------------------
+function addDimCallout(parent, pStart, pEnd, labelPos, text) {
+  const pts = [pStart, pEnd];
+  const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+  const line = new THREE.Line(lineGeo, dimLineMat);
+  parent.add(line);
+
+  const div = document.createElement('div');
+  div.className = 'cad-dim-label';
+  div.textContent = text;
+  const labelObj = new CSS2DObject(div);
+  labelObj.position.copy(labelPos);
+  parent.add(labelObj);
 }
 
 // ---------------------------------------------------------------------------
@@ -740,7 +1292,6 @@ function buildBoltRing(parent, radius, yPos, count, boltR, boltH, mat, zCenter =
 function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
   const g = new THREE.Group();
 
-  // Mounting turret + top flange + instanced bolts
   const turretH = height * 0.16;
   const turretR = radius * 1.45;
   const turret = addCadMesh(
@@ -763,7 +1314,6 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
 
   buildBoltRing(g, turretR * 1.12, flangeH + flangeH * 0.35, 8, radius * 0.12, flangeH * 0.7, mats.boltSteel);
 
-  // Glazed porcelain body
   const bodyH = height * 0.76;
   const body = addCadMesh(
     g,
@@ -773,7 +1323,6 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
   );
   body.position.y = turretH + bodyH * 0.5;
 
-  // Porcelain rain sheds
   for (let i = 0; i < sheds; i++) {
     const t = (i + 0.5) / sheds;
     const rOuter = radius * (1.55 - 0.35 * t);
@@ -786,7 +1335,6 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
     shed.position.y = turretH + bodyH * t;
   }
 
-  // Top metallic terminal palm & stem
   const termH = height * 0.14;
   const term = addCadMesh(
     g,
@@ -803,7 +1351,6 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
   );
   palm.position.y = turretH + bodyH + termH * 0.92;
 
-  // Corona / grading ring for EHV (>= 110 kV)
   if (hasCoronaRing) {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(radius * 2.5, radius * 0.30, 14, 32),
@@ -841,8 +1388,11 @@ function buildTransformer(spec, reframeCamera = false) {
   disposeGroup(rootGroup);
   fanBlades = [];
   cadEdgeLines = [];
+  corePacketMeshes = [];
 
   const mats = makeMaterials(spec.conductor);
+  coreDefaultMat = mats.coreSteel;
+  coreHighlightMat = mats.coreHighlight;
   const mmToM = 0.001;
 
   const rating = Math.max(25, Number(spec.rating) || 1000);
@@ -868,8 +1418,10 @@ function buildTransformer(spec, reframeCamera = false) {
   const limbSpacing = hvOuterR * 2 + phaseGap;
 
   const windingH = coreW * 2.35;
-  const yokeH = coreW * 0.88;
-  const windowH = windingH + coreW * 0.45;
+  const yokeH = coreW; // 45° mitered yoke height equals main packet width W1
+  const windowH = Number(spec.windowHeight) > 0
+    ? Math.max(windingH * 1.08, Number(spec.windowHeight) * mmToM)
+    : (windingH + coreW * 0.45);
 
   // Ground-up vertical stack: Rails -> Bi-directional Roller Wheels -> Base Skids -> Tank
   const railH = Math.max(0.016, coreW * 0.055);
@@ -897,55 +1449,116 @@ function buildTransformer(spec, reframeCamera = false) {
     radiatorsLeft: new THREE.Group(),
     radiatorsRight: new THREE.Group(),
     bushings: new THREE.Group(),
+    dims: new THREE.Group(),
   };
   Object.values(groups).forEach(g => rootGroup.add(g));
 
   const limbXs = [-limbSpacing, 0, limbSpacing];
 
-  // ── 1. 3-LIMB STEPPED CRGO CORE, CLAMPING CHANNELS & TIE RODS ──
-  for (const lx of limbXs) {
-    const stepSpecs = [
-      [coreW * 0.96, coreW * 0.52],
-      [coreW * 0.78, coreW * 0.78],
-      [coreW * 0.52, coreW * 0.96],
-    ];
-    for (const [sw, sd] of stepSpecs) {
-      const limb = addCadMesh(groups.core, new THREE.BoxGeometry(sw, windowH, sd), mats.coreSteel, { receiveShadow: true });
-      limb.position.set(lx, limbCenterY, 0);
-    }
-  }
+  // ── 1. BAY 1: MULTI-STEPPED 45° MITERED CRGO CORE, CLAMPING CHANNELS & TIE RODS ──
+  currentCoreCutPlan = computeCoreCutPlan(spec, windowH / mmToM, limbSpacing / mmToM);
+  renderCoreBayUI(currentCoreCutPlan);
 
+  const limbKinds = ['left', 'center', 'right'];
+  const botWindowY = coreBottomY + yokeH;
+  const topWindowY = coreBottomY + yokeH + windowH;
+
+  currentCoreCutPlan.packets.forEach((pkt, k) => {
+    const wM = pkt.widthMm * mmToM;
+    const stackM = pkt.halfStackMm * mmToM;
+    const zMidM = ((pkt.zInnerMm + pkt.zOuterMm) * 0.5) * mmToM;
+    const zOffsets = pkt.isCenter ? [0] : [-zMidM, zMidM];
+    const sliceDepth = pkt.isCenter ? (pkt.totalStackMm * mmToM) : stackM;
+
+    const pktMeshes = [];
+    const limbGeos = limbKinds.map(kind => createMiteredLimbGeometry(wM, windowH, sliceDepth, kind));
+    const topYokeGeo = createMiteredYokeGeometry(limbSpacing, wM, sliceDepth, true);
+    const botYokeGeo = createMiteredYokeGeometry(limbSpacing, wM, sliceDepth, false);
+
+    for (const zOff of zOffsets) {
+      // 3 stepped limbs with 45° mitered ends
+      for (let i = 0; i < 3; i++) {
+        const m = addCadMesh(groups.core, limbGeos[i], mats.coreSteel, { threshold: 25, receiveShadow: true });
+        m.position.set(limbXs[i], limbCenterY, zOff);
+        m.userData.packetIndex = k;
+        pktMeshes.push(m);
+      }
+
+      // Top yoke with center V-notch
+      const topYoke = addCadMesh(groups.core, topYokeGeo, mats.coreSteel, { threshold: 25 });
+      topYoke.position.set(0, topWindowY, zOff);
+      topYoke.userData.packetIndex = k;
+      pktMeshes.push(topYoke);
+
+      // Bottom yoke with center V-notch
+      const botYoke = addCadMesh(groups.core, botYokeGeo, mats.coreSteel, { threshold: 25 });
+      botYoke.position.set(0, botWindowY, zOff);
+      botYoke.userData.packetIndex = k;
+      pktMeshes.push(botYoke);
+    }
+
+    corePacketMeshes.push(pktMeshes);
+  });
+
+  // Heavy steel clamping channels & vertical tie rods
   const yokeW = limbSpacing * 2 + coreW;
   const botYokeY = coreBottomY + yokeH * 0.5;
   const topYokeY = coreBottomY + yokeH + windowH + yokeH * 0.5;
 
   for (const yy of [botYokeY, topYokeY]) {
-    const yoke = addCadMesh(groups.core, new THREE.BoxGeometry(yokeW, yokeH, coreW * 0.82), mats.coreSteel);
-    yoke.position.set(0, yy, 0);
-
     for (const zSign of [-1, 1]) {
       const clamp = addCadMesh(
         groups.core,
-        new THREE.BoxGeometry(yokeW + coreW * 0.28, yokeH * 0.44, coreW * 0.14),
+        new THREE.BoxGeometry(yokeW + coreW * 0.28, yokeH * 0.36, coreW * 0.13),
         mats.coreClamp
       );
-      clamp.position.set(0, yy, zSign * (coreW * 0.48));
+      clamp.position.set(0, yy, zSign * (coreW * 0.53));
     }
   }
 
-  // Vertical core tie rods between top & bottom clamping channels
   const tieRodXs = [-limbSpacing * 0.5, limbSpacing * 0.5];
   for (const tx of tieRodXs) {
     for (const zSign of [-1, 1]) {
       const rod = addCadMesh(
         groups.core,
-        new THREE.CylinderGeometry(coreW * 0.032, coreW * 0.032, windowH + yokeH, 10),
+        new THREE.CylinderGeometry(coreW * 0.03, coreW * 0.03, windowH + yokeH, 10),
         mats.metalTrim,
         { edges: false }
       );
-      rod.position.set(tx, limbCenterY, zSign * (coreW * 0.48));
+      rod.position.set(tx, limbCenterY, zSign * (coreW * 0.53));
     }
   }
+
+  // ── 3D DIMENSION CALLOUTS (BAY 1 CORE METRICS) ──
+  const dimZ = coreW * 0.64;
+  addDimCallout(
+    groups.dims,
+    new THREE.Vector3(-limbSpacing - coreR, limbCenterY, dimZ),
+    new THREE.Vector3(-limbSpacing + coreR, limbCenterY, dimZ),
+    new THREE.Vector3(-limbSpacing, limbCenterY + coreW * 0.18, dimZ),
+    `Core W: ${currentCoreCutPlan.coreWidthMm} mm`
+  );
+  addDimCallout(
+    groups.dims,
+    new THREE.Vector3(0, botWindowY + coreW * 0.12, dimZ),
+    new THREE.Vector3(limbSpacing, botWindowY + coreW * 0.12, dimZ),
+    new THREE.Vector3(limbSpacing * 0.5, botWindowY + coreW * 0.26, dimZ),
+    `Limb Pitch: ${currentCoreCutPlan.limbPitchMm} mm`
+  );
+  addDimCallout(
+    groups.dims,
+    new THREE.Vector3(limbSpacing + coreR * 1.25, botWindowY, 0),
+    new THREE.Vector3(limbSpacing + coreR * 1.25, topWindowY, 0),
+    new THREE.Vector3(limbSpacing + coreR * 1.75, limbCenterY, 0),
+    `Window H: ${currentCoreCutPlan.windowHeightMm} mm`
+  );
+  addDimCallout(
+    groups.dims,
+    new THREE.Vector3(-limbSpacing - coreR * 1.25, coreBottomY, 0),
+    new THREE.Vector3(-limbSpacing - coreR * 1.25, coreBottomY + totalCoreH, 0),
+    new THREE.Vector3(-limbSpacing - coreR * 1.9, limbCenterY, 0),
+    `Core H: ${Math.round(totalCoreH / mmToM)} mm (${currentCoreCutPlan.nSteps}-Step)`
+  );
 
   // ── 2. CONCENTRIC LV WINDINGS, PRESSBOARD & LV COPPER RISER BUSBARS ──
   const lvShape = new THREE.Shape();
@@ -985,18 +1598,13 @@ function buildTransformer(spec, reframeCamera = false) {
     barrier.position.set(lx, limbCenterY, 0);
     groups.lv.add(barrier);
 
-    // LV Riser Busbar: rises from LV top ring -> cranks forward to LV bushing terminal
     const busW = Math.max(0.016, coreW * 0.085);
     const busT = Math.max(0.006, coreW * 0.028);
     const coilTopY = limbCenterY + windingH * 0.5;
     const jogY = topYokeY + yokeH * 0.56;
     const targetX = lx * 0.72;
 
-    const riserVert = addCadMesh(
-      groups.lv,
-      new THREE.BoxGeometry(busW, jogY - coilTopY, busT),
-      mats.busbar
-    );
+    const riserVert = addCadMesh(groups.lv, new THREE.BoxGeometry(busW, jogY - coilTopY, busT), mats.busbar);
     riserVert.position.set(lx, (coilTopY + jogY) * 0.5, lvOuterR * 0.92);
 
     const riserHoriz = addCadMesh(
@@ -1046,7 +1654,6 @@ function buildTransformer(spec, reframeCamera = false) {
       );
     }
 
-    // HV Riser Lead routing up behind top yoke to HV bushing
     const hvLeadR = Math.max(0.008, coreW * 0.026);
     const coilTopY = limbCenterY + windingH * 0.5;
     const hvLead = addCadMesh(
@@ -1066,7 +1673,6 @@ function buildTransformer(spec, reframeCamera = false) {
   const wheelXs = [-tankW * 0.34, tankW * 0.34];
 
   for (const sz of skidZs) {
-    // Steel rail track resting on y = 0
     const rail = addCadMesh(
       groups.tank,
       new THREE.BoxGeometry(tankW * 1.18, railH, coreW * 0.14),
@@ -1074,7 +1680,6 @@ function buildTransformer(spec, reframeCamera = false) {
     );
     rail.position.set(0, railH * 0.5, sz);
 
-    // Base skid channel
     const skid = addCadMesh(
       groups.tank,
       new THREE.BoxGeometry(tankW * 1.04, skidBeamH, coreW * 0.24),
@@ -1082,7 +1687,6 @@ function buildTransformer(spec, reframeCamera = false) {
     );
     skid.position.set(0, skidBottomY + skidBeamH * 0.5, sz);
 
-    // Roller wheel bogies at left and right ends
     for (const wx of wheelXs) {
       const wheel = addCadMesh(
         groups.tank,
@@ -1112,21 +1716,17 @@ function buildTransformer(spec, reframeCamera = false) {
     }
   }
 
-  // Bottom plate
   const bottomPlate = addCadMesh(groups.tank, new THREE.BoxGeometry(tankW, wallT, tankD), tankMat, { ...edgeOpt, receiveShadow: true });
   bottomPlate.position.set(0, tankBaseY + wallT * 0.5, 0);
 
-  // Back wall
   const backWall = addCadMesh(groups.tank, new THREE.BoxGeometry(tankW, tankH, wallT), tankMat, { ...edgeOpt, castShadow: tankMode !== 'xray' });
   backWall.position.set(0, tankBaseY + tankH * 0.5, -tankD * 0.5 + wallT * 0.5);
 
-  // Left & Right side walls
   for (const xSign of [-1, 1]) {
     const sideWall = addCadMesh(groups.tank, new THREE.BoxGeometry(wallT, tankH, tankD), tankMat, { ...edgeOpt, castShadow: tankMode !== 'xray' });
     sideWall.position.set(xSign * (tankW * 0.5 - wallT * 0.5), tankBaseY + tankH * 0.5, 0);
   }
 
-  // Front wall (Cutaway frame vs full wall)
   if (tankMode === 'cutaway') {
     const frameW = tankW * 0.1;
     const frameBotH = tankH * 0.13;
@@ -1147,7 +1747,6 @@ function buildTransformer(spec, reframeCamera = false) {
     frontWall.position.set(0, tankBaseY + tankH * 0.5, tankD * 0.5 - wallT * 0.5);
   }
 
-  // External Vertical Tank Stiffener Ribs, Corner Lifting Lugs & Jacking Pads
   if (tankMode !== 'xray') {
     const ribW = Math.max(0.016, coreW * 0.055);
     const ribD = Math.max(0.024, coreW * 0.09);
@@ -1180,7 +1779,6 @@ function buildTransformer(spec, reframeCamera = false) {
       jack.position.set(xSign * (tankW * 0.5 + ribD * 0.6), tankBaseY + coreW * 0.18, tankD * 0.34);
     }
 
-    // Drain & Oil Sampling Valves on lower right-front corner
     const valveBody = addCadMesh(
       groups.tank,
       new THREE.CylinderGeometry(coreW * 0.045, coreW * 0.045, coreW * 0.16, 12),
@@ -1197,14 +1795,12 @@ function buildTransformer(spec, reframeCamera = false) {
     handwheel.position.set(tankW * 0.42, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.16);
     groups.tank.add(handwheel);
 
-    // Marshalling Control Cabinet on front-right wall
     const boxW = coreW * 0.48;
     const boxH = tankH * 0.32;
     const boxD = coreW * 0.28;
     const mBox = addCadMesh(groups.tank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid);
     mBox.position.set(tankW * 0.5 + boxD * 0.45, tankBaseY + tankH * 0.38, tankD * 0.26);
 
-    // OLTC (On-Load Tap Changer) compartment on left front for power units (>= 2500 kVA)
     if (rating >= 2500) {
       const oltc = addCadMesh(
         groups.tank,
@@ -1215,7 +1811,7 @@ function buildTransformer(spec, reframeCamera = false) {
     }
   }
 
-  // ── 5. BOLTED TOP COVER FLANGE (Instanced Hex Bolts) ──
+  // ── 5. BOLTED TOP COVER FLANGE ──
   const flangeOverhang = wallT * 3.5;
   const coverW = tankW + flangeOverhang * 2;
   const coverD = tankD + flangeOverhang * 2;
@@ -1270,7 +1866,7 @@ function buildTransformer(spec, reframeCamera = false) {
     buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, tankD * 0.18, tankW * 0.28);
   }
 
-  // ── 6. PRESSED-STEEL RADIATOR BANKS, FANS, OFAF/ODAF OIL PUMPS & MANIFOLD ──
+  // ── 6. PRESSED-STEEL RADIATOR BANKS, FANS & OFAF/ODAF OIL PUMPS ──
   const banksPerSide = rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1);
   const radH = tankH * 0.74;
   const radDepth = Math.max(coreW * 0.7, tankD * 0.36);
@@ -1334,12 +1930,10 @@ function buildTransformer(spec, reframeCamera = false) {
         fanBlades.push(rotor);
       }
 
-      // OFAF / ODAF Inline Oil Circulation Pump + Electric Drive Motor on Lower Header
       if (hasOilPump) {
         const pumpY = tankBaseY + tankH * 0.5 - radH * 0.42;
         const pumpX = side * (tankW * 0.5 + radDepth * 0.28);
 
-        // Volute pump casing inline with lower header pipe
         const pumpBody = addCadMesh(
           radGrp,
           new THREE.CylinderGeometry(coreW * 0.13, coreW * 0.13, coreW * 0.16, 18),
@@ -1349,19 +1943,6 @@ function buildTransformer(spec, reframeCamera = false) {
         pumpBody.rotation.x = Math.PI / 2;
         pumpBody.position.set(pumpX, pumpY, zPos);
 
-        // Pump coupling flange collars
-        for (const zOff of [-coreW * 0.085, coreW * 0.085]) {
-          const collar = addCadMesh(
-            radGrp,
-            new THREE.CylinderGeometry(coreW * 0.15, coreW * 0.15, coreW * 0.022, 18),
-            mats.metalTrim,
-            { threshold: 35 }
-          );
-          collar.rotation.x = Math.PI / 2;
-          collar.position.set(pumpX, pumpY, zPos + zOff);
-        }
-
-        // Vertical electric drive motor mounted above pump casing
         const motorH = coreW * 0.24;
         const motor = addCadMesh(
           radGrp,
@@ -1373,7 +1954,6 @@ function buildTransformer(spec, reframeCamera = false) {
       }
     }
 
-    // ODAF Bottom Directed-Oil Collector Manifold Header + Lower Tank Feed Duct
     if (isDirectedOil) {
       const manifoldY = tankBaseY + tankH * 0.5 - radH * 0.42;
       const manifoldX = side * (tankW * 0.5 + radDepth * 0.28);
@@ -1387,29 +1967,6 @@ function buildTransformer(spec, reframeCamera = false) {
       );
       manifold.rotation.x = Math.PI / 2;
       manifold.position.set(manifoldX, manifoldY, 0);
-
-      for (const zSign of [-1, 1]) {
-        const cap = addCadMesh(
-          radGrp,
-          new THREE.CylinderGeometry(coreW * 0.092, coreW * 0.092, coreW * 0.024, 16),
-          mats.coreClamp,
-          { threshold: 35 }
-        );
-        cap.rotation.x = Math.PI / 2;
-        cap.position.set(manifoldX, manifoldY, zSign * (manifoldLen * 0.5));
-      }
-
-      const feedLen = Math.abs(manifoldX) - tankW * 0.5;
-      if (feedLen > 0.005) {
-        const feedPipe = addCadMesh(
-          radGrp,
-          new THREE.CylinderGeometry(coreW * 0.09, coreW * 0.09, feedLen, 16),
-          mats.blueValve,
-          { threshold: 35 }
-        );
-        feedPipe.rotation.z = Math.PI / 2;
-        feedPipe.position.set(side * (tankW * 0.5 + feedLen * 0.5), manifoldY, 0);
-      }
     }
   }
 
@@ -1451,7 +2008,6 @@ function buildTransformer(spec, reframeCamera = false) {
     groups.bushings.add(bnLv);
   }
 
-  // Elevated Cylindrical Oil Conservator Tank + Bolted End Caps + Buchholz Relay
   const consR = Math.max(0.11, tankH * 0.14);
   const consL = Math.max(tankD * 0.82, coreW * 2.1);
   const consX = -tankW * 0.44;
@@ -1544,6 +2100,74 @@ function buildTransformer(spec, reframeCamera = false) {
 }
 
 // ---------------------------------------------------------------------------
+// RAYCASTER CLICK PICKING (CORE PACKET SELECTION)
+// ---------------------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const pointerDownPos = new THREE.Vector2();
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointerDownPos.set(e.clientX, e.clientY);
+});
+
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (e.button !== 0) return;
+  // Ignore orbit drag releases
+  if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 4) return;
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    -((e.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  raycaster.setFromCamera(ndc, camera);
+
+  const allCoreMeshes = corePacketMeshes.flat();
+  const hits = raycaster.intersectObjects(allCoreMeshes, false);
+  if (hits.length > 0 && hits[0].object.userData.packetIndex !== undefined) {
+    const k = hits[0].object.userData.packetIndex;
+    selectCorePacket(selectedPacketIdx === k ? -1 : k);
+    toggleCoreBayDrawer(true);
+  } else {
+    selectCorePacket(-1);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// BAY 1 DRAWER & CORE FOCUS MODE
+// ---------------------------------------------------------------------------
+function toggleCoreBayDrawer(forceState) {
+  const drawer = document.getElementById('coreBayDrawer');
+  const btn = document.getElementById('bayCoreBtn');
+  const next = typeof forceState === 'boolean' ? forceState : !drawer.classList.contains('open');
+  drawer.classList.toggle('open', next);
+  btn.classList.toggle('active', next);
+}
+
+function toggleCoreFocus() {
+  const btn = document.getElementById('coreFocusBtn');
+  const layerIds = ['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_core'];
+
+  if (!savedLayerVisibility) {
+    savedLayerVisibility = {};
+    for (const id of layerIds) savedLayerVisibility[id] = document.getElementById(id).checked;
+    for (const id of layerIds) document.getElementById(id).checked = id === 'vis_core';
+    btn.classList.add('active');
+    setDimsVisibility(true);
+  } else {
+    for (const id of layerIds) document.getElementById(id).checked = savedLayerVisibility[id];
+    savedLayerVisibility = null;
+    btn.classList.remove('active');
+  }
+  applyLayerVisibility();
+}
+
+function setDimsVisibility(visible) {
+  showDims = visible;
+  document.getElementById('dimsToggleBtn').classList.toggle('active', showDims);
+  applyLayerVisibility();
+}
+
+// ---------------------------------------------------------------------------
 // THEME, EDGES, EXPLODED VIEW, VISIBILITY & CAMERA PRESETS
 // ---------------------------------------------------------------------------
 function applyTheme(dark) {
@@ -1565,6 +2189,7 @@ function applyTheme(dark) {
 
   cadEdgeMat.color.setHex(dark ? 0x090d16 : 0x1e293b);
   cadEdgeMat.opacity = dark ? 0.78 : 0.65;
+  dimLineMat.color.setHex(dark ? 0x38bdf8 : 0x1d4ed8);
   shadowPlane.material.opacity = dark ? 0.38 : 0.22;
   scene.environmentIntensity = dark ? 0.72 : 0.88;
 }
@@ -1597,6 +2222,13 @@ function applyLayerVisibility() {
   groups.hv.visible = document.getElementById('vis_hv').checked;
   groups.lv.visible = document.getElementById('vis_lv').checked;
   groups.core.visible = document.getElementById('vis_core').checked;
+
+  groups.dims.visible = showDims && groups.core.visible;
+  groups.dims.traverse((obj) => {
+    if (obj.isCSS2DObject && obj.element) {
+      obj.element.style.display = groups.dims.visible ? 'block' : 'none';
+    }
+  });
 }
 
 function setCameraView(preset) {
@@ -1633,10 +2265,14 @@ function updateHud(spec) {
   document.getElementById('hudTitle').textContent = `${rating.toLocaleString('en-IN')} kVA · ${spec.vectorGroup}`;
   document.getElementById('hudWo').textContent = spec.workOrder || 'DRAFT';
 
+  const coreSummary = currentCoreCutPlan
+    ? `${Number(spec.coreWidth).toFixed(1)} mm (${currentCoreCutPlan.nSteps}-Step · ${currentCoreCutPlan.totalCoreMassKg.toLocaleString('en-IN')} kg)`
+    : `${Number(spec.coreWidth).toFixed(1)} mm (${spec.coreGrade || 'CRGO'})`;
+
   const rows = [
     ['Voltage / BIL', `${hvKv}/${lvKv} kV · ${spec.bil} kV`],
     ['Cooling Mode', coolText],
-    ['Core Width', `${Number(spec.coreWidth).toFixed(1)} mm (${spec.coreGrade || 'CRGO'})`],
+    ['Core Stack', coreSummary],
     ['LV / HV Turns', `${spec.lvTurns ?? '—'} / ${spec.hvTurns ?? '—'}`],
     ['LV–HV Gap', `${Number(spec.lvHvGap).toFixed(1)} mm`],
     ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],
@@ -1713,6 +2349,21 @@ document.querySelectorAll('[data-cam]').forEach((btn) => {
   btn.addEventListener('click', () => setCameraView(btn.dataset.cam));
 });
 
+document.getElementById('bayCoreBtn').addEventListener('click', () => toggleCoreBayDrawer());
+document.getElementById('closeCoreBayBtn').addEventListener('click', () => toggleCoreBayDrawer(false));
+document.getElementById('coreFocusBtn').addEventListener('click', toggleCoreFocus);
+document.getElementById('clearPacketBtn').addEventListener('click', () => selectCorePacket(-1));
+document.getElementById('exportCoreCsvBtn').addEventListener('click', exportCoreCutListCsv);
+
+document.getElementById('coreStepsSelect').addEventListener('change', (e) => {
+  coreStepOverride = e.target.value;
+  buildTransformer(activeSpec, false);
+});
+
+document.getElementById('dimsToggleBtn').addEventListener('click', () => {
+  setDimsVisibility(!showDims);
+});
+
 document.getElementById('edgesToggleBtn').addEventListener('click', (e) => {
   showCadEdges = !showCadEdges;
   e.currentTarget.classList.toggle('active', showCadEdges);
@@ -1732,7 +2383,11 @@ explodeSlider.addEventListener('input', () => {
 });
 
 ['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_core'].forEach((id) => {
-  document.getElementById(id).addEventListener('change', applyLayerVisibility);
+  document.getElementById(id).addEventListener('change', () => {
+    savedLayerVisibility = null;
+    document.getElementById('coreFocusBtn').classList.remove('active');
+    applyLayerVisibility();
+  });
 });
 
 document.getElementById('snapshotBtn').addEventListener('click', () => {
@@ -1755,6 +2410,7 @@ function resizeRenderer() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
+  labelRenderer.setSize(w, h);
 }
 
 window.addEventListener('resize', resizeRenderer);
@@ -1791,6 +2447,7 @@ function animate() {
   }
   controls.update();
   renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
 }
 animate();
 </script>
