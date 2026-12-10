@@ -837,7 +837,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // COLLECT PDF HEADER & FORM INPUTS -> PUSH TO 3D CAD VIEWER
+    // COLLECT PDF HEADER & FORM INPUTS -> PUSH TO 3D CAD VIEWER (BAY 1 & BAY 2)
     // -------------------------------------------------------------------------
     function collectPdfAndFormSpec(baseSpec = {}) {
       const getStr = (id) => {
@@ -852,7 +852,7 @@
       return {
         ...baseSpec,
         plant: getStr('Plant_Subtitle') || baseSpec.plant || '',
-        customer: getStr('Customer') || baseSpec.customer || 'Standard Customer',
+        customer: getStr('Customer') || baseSpec.customer || 'SSEL',
         workOrder: getStr('Work_Order') || baseSpec.workOrder || 'DRAFT',
         designedBy: getStr('Designed_By') || baseSpec.designedBy || 'Optimus Prime AI',
         rating: getNum('Rating', baseSpec.rating || 10000),
@@ -927,7 +927,7 @@
 
     function syncSheetHeaderFromInputs() {
       const plant = document.getElementById('Plant_Subtitle').value.trim();
-      const customer = document.getElementById('Customer').value.trim() || 'Standard Customer';
+      const customer = document.getElementById('Customer').value.trim() || 'SSEL';
       const wo = document.getElementById('Work_Order').value.trim() || 'DRAFT';
       const designer = document.getElementById('Designed_By').value.trim() || 'Optimus Prime AI';
       const cooling = document.getElementById('Cooling_Type').value;
@@ -947,7 +947,7 @@
     function buildRequestPayload() {
       return {
         Plant_Subtitle: document.getElementById('Plant_Subtitle').value.trim(),
-        Customer: document.getElementById('Customer').value.trim() || 'Standard Customer',
+        Customer: document.getElementById('Customer').value.trim() || 'SSEL',
         Work_Order: document.getElementById('Work_Order').value.trim() || 'DRAFT',
         Designed_By: document.getElementById('Designed_By').value.trim() || 'Optimus Prime AI',
         Rating: parseFloat(document.getElementById('Rating').value) || 10000,
@@ -1067,32 +1067,36 @@
         <tr class="total-row"><td class="lbl">Total Estimated Factory Cost</td><td class="val">v4.4 Hybrid</td><td class="val">${totalMass.toLocaleString('en-IN')} kg</td><td class="val">${formatINR(hCost)}</td></tr>
       `;
 
-      // Push full predicted geometry + PDF header details to Interactive 3D CAD
+      // Push full predicted geometry + PDF header details to Interactive 3D CAD (Bay 1 & Bay 2)
       pushTo3dViewer({
-    workOrder: reqPayload.Work_Order || 'DRAFT',
-    rating: spec.Rating,
-    hvVolt: spec.HV_Line_Voltage,
-    lvVolt: spec.LV_Line_Voltage,
-    bil: spec.Standard_BIL,
-    vectorGroup: spec.Vector_Group,
-    cooling: spec.Cooling_Type,
-    conductor: spec.Conductor_Material,
-    coreGrade: spec.Core_Grade,
-    coreWidth: hybrid.Core_Width.value,
-    stackingFactor: meta.stacking_factor,
-    windowHeight: (spec.Window_Height_min && spec.Window_Height_max)
-      ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2)
-      : null,
-    fluxDensity: hybrid.Flux_Density.value,
-    lvTurns: meta.lv_turns_rounded,
-    hvTurns: meta.hv_turns_derived,
-    lvWidth: hybrid.LV_Width_Dia.value,
-    lvThickness: hybrid.LV_Thickness.value,
-    hvDia: hybrid.HV_Width_Dia.value,
-    lvHvGap: hybrid.LV_to_HV_Gap.value,
-    lvEdgeStrip: hybrid.LV_Edge_Strip.value,
-    totalCost: formatINR(hCost),
-     });
+        plant: reqPayload.Plant_Subtitle || '',
+        customer: reqPayload.Customer || 'SSEL',
+        workOrder: reqPayload.Work_Order || 'DRAFT',
+        designedBy: reqPayload.Designed_By || 'Optimus Prime AI',
+        rating,
+        hvVolt: hvV,
+        lvVolt: lvV,
+        frequency: freq,
+        bil,
+        vectorGroup: vg,
+        cooling,
+        conductor: cond,
+        coreGrade: grade,
+        coreWidth: coreW,
+        stackingFactor: meta.stacking_factor || 0.95,
+        windowHeight: (spec.Window_Height_min && spec.Window_Height_max)
+          ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2)
+          : null,
+        fluxDensity: flux,
+        lvTurns,
+        hvTurns,
+        lvWidth,
+        lvThickness: lvThk,
+        hvDia,
+        lvHvGap,
+        lvEdgeStrip: lvEdge,
+        totalCost: formatINR(hCost),
+      });
     }
 
     // -------------------------------------------------------------------------
