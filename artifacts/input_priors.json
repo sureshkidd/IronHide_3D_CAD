@@ -1,0 +1,1472 @@
+{
+  "version": "4.2",
+  "rating_curve": [
+    {
+      "rating_kva": 50,
+      "count": 2725,
+      "medians": {
+        "Core_Area_min": 6688.85,
+        "Core_Area_max": 13855.47,
+        "Window_Height_min": 320.0,
+        "Window_Height_max": 645.0,
+        "Window_Width_min": 110.8,
+        "Window_Width_max": 332.4,
+        "No_Load_Loss": 208.47,
+        "Load_Loss": 744.26,
+        "AMTSA1": 265.37,
+        "LV_Strip_Al_SE": 304.07,
+        "LV_Strip_Cu_SE": 788.72,
+        "HV_Wire_Cu_SE": 816.53,
+        "Oil_Cost": 109.63,
+        "MS_Cost": 89.95,
+        "PS_Radiator_Cost": 109.14,
+        "Insulation_Cost": 376.24,
+        "Other_Material_Cost": 32625.64
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          5574.04,
+          6688.85
+        ],
+        "Core_Area_max": [
+          11546.23,
+          13855.47
+        ],
+        "Window_Height_min": [
+          320.0,
+          320.0
+        ],
+        "Window_Height_max": [
+          645.0,
+          645.0
+        ],
+        "Window_Width_min": [
+          80.0,
+          198.8
+        ],
+        "Window_Width_max": [
+          240.0,
+          596.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          139680.254,
+          247225.89
+        ],
+        "Core_Width": [
+          93.68,
+          112.46
+        ],
+        "Flux_Density": [
+          1.4,
+          1.663
+        ],
+        "LV_Turns": [
+          64.0,
+          566.0
+        ],
+        "LV_Width_Dia": [
+          10.0,
+          13.682
+        ],
+        "LV_Thickness": [
+          1.5,
+          2.662
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          5.0
+        ],
+        "LV_to_HV_Gap": [
+          18.448,
+          106.355
+        ],
+        "LV_Edge_Strip": [
+          3.38,
+          7.288
+        ]
+      }
+    },
+    {
+      "rating_kva": 100,
+      "count": 2710,
+      "medians": {
+        "Core_Area_min": 9459.46,
+        "Core_Area_max": 19594.59,
+        "Window_Height_min": 340.0,
+        "Window_Height_max": 690.0,
+        "Window_Width_min": 110.8,
+        "Window_Width_max": 332.4,
+        "No_Load_Loss": 311.28,
+        "Load_Loss": 1208.76,
+        "AMTSA1": 265.64,
+        "LV_Strip_Al_SE": 304.35,
+        "LV_Strip_Cu_SE": 791.91,
+        "HV_Wire_Cu_SE": 813.89,
+        "Oil_Cost": 110.34,
+        "MS_Cost": 89.73,
+        "PS_Radiator_Cost": 109.99,
+        "Insulation_Cost": 379.78,
+        "Other_Material_Cost": 33173.97
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          7882.88,
+          9459.46
+        ],
+        "Core_Area_max": [
+          16328.83,
+          19594.59
+        ],
+        "Window_Height_min": [
+          340.0,
+          340.0
+        ],
+        "Window_Height_max": [
+          690.0,
+          690.0
+        ],
+        "Window_Width_min": [
+          80.0,
+          198.8
+        ],
+        "Window_Width_max": [
+          240.0,
+          596.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          172310.693,
+          316522.06
+        ],
+        "Core_Width": [
+          111.295,
+          133.715
+        ],
+        "Flux_Density": [
+          1.4,
+          1.66
+        ],
+        "LV_Turns": [
+          45.0,
+          400.0
+        ],
+        "LV_Width_Dia": [
+          10.0,
+          19.493
+        ],
+        "LV_Thickness": [
+          1.5,
+          3.703
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          5.0
+        ],
+        "LV_to_HV_Gap": [
+          19.258,
+          106.88
+        ],
+        "LV_Edge_Strip": [
+          3.466,
+          7.317
+        ]
+      }
+    },
+    {
+      "rating_kva": 200,
+      "count": 8004,
+      "medians": {
+        "Core_Area_min": 13377.7,
+        "Core_Area_max": 27710.94,
+        "Window_Height_min": 380.0,
+        "Window_Height_max": 780.0,
+        "Window_Width_min": 110.8,
+        "Window_Width_max": 332.4,
+        "No_Load_Loss": 490.35,
+        "Load_Loss": 2015.97,
+        "AMTSA1": 264.79,
+        "LV_Strip_Al_SE": 304.97,
+        "LV_Strip_Cu_SE": 787.49,
+        "HV_Wire_Cu_SE": 814.43,
+        "Oil_Cost": 110.01,
+        "MS_Cost": 89.91,
+        "PS_Radiator_Cost": 110.38,
+        "Insulation_Cost": 376.57,
+        "Other_Material_Cost": 33731.47
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          11148.08,
+          14956.72
+        ],
+        "Core_Area_max": [
+          23092.45,
+          30981.77
+        ],
+        "Window_Height_min": [
+          364.0,
+          400.0
+        ],
+        "Window_Height_max": [
+          744.0,
+          825.0
+        ],
+        "Window_Width_min": [
+          80.0,
+          198.8
+        ],
+        "Window_Width_max": [
+          240.0,
+          596.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          228210.696,
+          459639.271
+        ],
+        "Core_Width": [
+          128.842,
+          163.636
+        ],
+        "Flux_Density": [
+          1.4,
+          1.664
+        ],
+        "LV_Turns": [
+          30.0,
+          288.0
+        ],
+        "LV_Width_Dia": [
+          10.0,
+          28.251
+        ],
+        "LV_Thickness": [
+          1.5,
+          5.414
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          5.0
+        ],
+        "LV_to_HV_Gap": [
+          18.546,
+          105.912
+        ],
+        "LV_Edge_Strip": [
+          3.4,
+          7.356
+        ]
+      }
+    },
+    {
+      "rating_kva": 500,
+      "count": 8152,
+      "medians": {
+        "Core_Area_min": 21151.99,
+        "Core_Area_max": 43814.85,
+        "Window_Height_min": 500.0,
+        "Window_Height_max": 1050.0,
+        "Window_Width_min": 110.8,
+        "Window_Width_max": 332.4,
+        "No_Load_Loss": 990.67,
+        "Load_Loss": 4418.78,
+        "AMTSA1": 264.45,
+        "LV_Strip_Al_SE": 306.04,
+        "LV_Strip_Cu_SE": 791.39,
+        "HV_Wire_Cu_SE": 814.22,
+        "Oil_Cost": 110.17,
+        "MS_Cost": 90.24,
+        "PS_Radiator_Cost": 112.66,
+        "Insulation_Cost": 375.33,
+        "Other_Material_Cost": 34934.01
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          17626.66,
+          23743.05
+        ],
+        "Core_Area_max": [
+          36512.37,
+          49182.04
+        ],
+        "Window_Height_min": [
+          460.0,
+          552.0
+        ],
+        "Window_Height_max": [
+          960.0,
+          1167.0
+        ],
+        "Window_Width_min": [
+          80.0,
+          198.8
+        ],
+        "Window_Width_max": [
+          240.0,
+          596.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          384674.636,
+          849531.619
+        ],
+        "Core_Width": [
+          160.836,
+          204.993
+        ],
+        "Flux_Density": [
+          1.4,
+          1.675
+        ],
+        "LV_Turns": [
+          19.0,
+          180.0
+        ],
+        "LV_Width_Dia": [
+          11.634,
+          55.454
+        ],
+        "LV_Thickness": [
+          2.166,
+          6.0
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          6.694
+        ],
+        "LV_to_HV_Gap": [
+          18.893,
+          105.847
+        ],
+        "LV_Edge_Strip": [
+          3.374,
+          7.358
+        ]
+      }
+    },
+    {
+      "rating_kva": 1000,
+      "count": 7991,
+      "medians": {
+        "Core_Area_min": 29913.44,
+        "Core_Area_max": 61963.55,
+        "Window_Height_min": 700.0,
+        "Window_Height_max": 1500.0,
+        "Window_Width_min": 110.8,
+        "Window_Width_max": 332.4,
+        "No_Load_Loss": 1954.43,
+        "Load_Loss": 8238.07,
+        "AMTSA1": 266.16,
+        "LV_Strip_Al_SE": 305.91,
+        "LV_Strip_Cu_SE": 789.4,
+        "HV_Wire_Cu_SE": 815.38,
+        "Oil_Cost": 110.07,
+        "MS_Cost": 89.94,
+        "PS_Radiator_Cost": 114.78,
+        "Insulation_Cost": 374.24,
+        "Other_Material_Cost": 37736.71
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          24927.86,
+          33444.24
+        ],
+        "Core_Area_max": [
+          51636.29,
+          69277.35
+        ],
+        "Window_Height_min": [
+          620.0,
+          800.0
+        ],
+        "Window_Height_max": [
+          1320.0,
+          1725.0
+        ],
+        "Window_Width_min": [
+          80.0,
+          198.8
+        ],
+        "Window_Width_max": [
+          240.0,
+          596.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          659940.47,
+          1528453.71
+        ],
+        "Core_Width": [
+          191.19,
+          242.167
+        ],
+        "Flux_Density": [
+          1.4,
+          1.672
+        ],
+        "LV_Turns": [
+          13.0,
+          128.0
+        ],
+        "LV_Width_Dia": [
+          16.208,
+          80.0
+        ],
+        "LV_Thickness": [
+          3.029,
+          6.0
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          13.98
+        ],
+        "LV_to_HV_Gap": [
+          18.387,
+          106.695
+        ],
+        "LV_Edge_Strip": [
+          3.434,
+          7.347
+        ]
+      }
+    },
+    {
+      "rating_kva": 2500,
+      "count": 8114,
+      "medians": {
+        "Core_Area_min": 47297.3,
+        "Core_Area_max": 97972.97,
+        "Window_Height_min": 1300.0,
+        "Window_Height_max": 2850.0,
+        "Window_Width_min": 110.8,
+        "Window_Width_max": 332.4,
+        "No_Load_Loss": 5610.26,
+        "Load_Loss": 22858.96,
+        "AMTSA1": 264.5,
+        "LV_Strip_Al_SE": 304.0,
+        "LV_Strip_Cu_SE": 790.07,
+        "HV_Wire_Cu_SE": 815.53,
+        "Oil_Cost": 109.7,
+        "MS_Cost": 89.94,
+        "PS_Radiator_Cost": 118.24,
+        "Insulation_Cost": 375.32,
+        "Other_Material_Cost": 44848.5
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          39414.41,
+          53091.08
+        ],
+        "Core_Area_max": [
+          81644.14,
+          109974.39
+        ],
+        "Window_Height_min": [
+          1100.0,
+          1560.0
+        ],
+        "Window_Height_max": [
+          2400.0,
+          3435.0
+        ],
+        "Window_Width_min": [
+          80.0,
+          198.8
+        ],
+        "Window_Width_max": [
+          240.0,
+          596.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          1716762.933,
+          3817305.545
+        ],
+        "Core_Width": [
+          239.967,
+          305.387
+        ],
+        "Flux_Density": [
+          1.4,
+          1.675
+        ],
+        "LV_Turns": [
+          8.0,
+          81.0
+        ],
+        "LV_Width_Dia": [
+          26.309,
+          80.0
+        ],
+        "LV_Thickness": [
+          4.888,
+          6.0
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          33.442
+        ],
+        "LV_to_HV_Gap": [
+          18.226,
+          107.271
+        ],
+        "LV_Edge_Strip": [
+          3.389,
+          7.263
+        ]
+      }
+    },
+    {
+      "rating_kva": 5000,
+      "count": 9145,
+      "medians": {
+        "Core_Area_min": 66888.48,
+        "Core_Area_max": 138554.71,
+        "Window_Height_min": 1844.6,
+        "Window_Height_max": 4075.4,
+        "Window_Width_min": 198.8,
+        "Window_Width_max": 596.4,
+        "No_Load_Loss": 9518.04,
+        "Load_Loss": 29959.38,
+        "AMTSA1": 268.11,
+        "LV_Strip_Al_SE": 308.22,
+        "LV_Strip_Cu_SE": 800.55,
+        "HV_Wire_Cu_SE": 826.64,
+        "Oil_Cost": 110.13,
+        "MS_Cost": 91.12,
+        "PS_Radiator_Cost": 120.08,
+        "Insulation_Cost": 377.82,
+        "Other_Material_Cost": 57985.87
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          55740.4,
+          75082.13
+        ],
+        "Core_Area_max": [
+          115462.26,
+          155527.27
+        ],
+        "Window_Height_min": [
+          1690.8,
+          2044.6
+        ],
+        "Window_Height_max": [
+          3729.2,
+          4525.4
+        ],
+        "Window_Width_min": [
+          88.8,
+          330.8
+        ],
+        "Window_Width_max": [
+          266.4,
+          992.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          3339556.65,
+          5999888.324
+        ],
+        "Core_Width": [
+          284.733,
+          359.522
+        ],
+        "Flux_Density": [
+          1.448,
+          1.688
+        ],
+        "LV_Turns": [
+          7.0,
+          222.0
+        ],
+        "LV_Width_Dia": [
+          19.738,
+          200.0
+        ],
+        "LV_Thickness": [
+          3.735,
+          12.0
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          59.845
+        ],
+        "LV_to_HV_Gap": [
+          24.343,
+          216.139
+        ],
+        "LV_Edge_Strip": [
+          3.625,
+          9.828
+        ]
+      }
+    },
+    {
+      "rating_kva": 10000,
+      "count": 9180,
+      "medians": {
+        "Core_Area_min": 94594.59,
+        "Core_Area_max": 195945.95,
+        "Window_Height_min": 2613.8,
+        "Window_Height_max": 5806.2,
+        "Window_Width_min": 198.8,
+        "Window_Width_max": 596.4,
+        "No_Load_Loss": 14056.08,
+        "Load_Loss": 46482.0,
+        "AMTSA1": 276.9,
+        "LV_Strip_Al_SE": 319.33,
+        "LV_Strip_Cu_SE": 825.61,
+        "HV_Wire_Cu_SE": 853.48,
+        "Oil_Cost": 109.9,
+        "MS_Cost": 94.41,
+        "PS_Radiator_Cost": 122.74,
+        "Insulation_Cost": 392.02,
+        "Other_Material_Cost": 83211.15
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          78828.83,
+          105759.97
+        ],
+        "Core_Area_max": [
+          163288.29,
+          219074.23
+        ],
+        "Window_Height_min": [
+          2306.2,
+          2998.5
+        ],
+        "Window_Height_max": [
+          5113.8,
+          6671.5
+        ],
+        "Window_Width_min": [
+          88.8,
+          330.8
+        ],
+        "Window_Width_max": [
+          266.4,
+          992.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          4910772.469,
+          9465945.347
+        ],
+        "Core_Width": [
+          337.851,
+          425.941
+        ],
+        "Flux_Density": [
+          1.45,
+          1.692
+        ],
+        "LV_Turns": [
+          5.0,
+          155.0
+        ],
+        "LV_Width_Dia": [
+          28.033,
+          200.0
+        ],
+        "LV_Thickness": [
+          5.269,
+          12.0
+        ],
+        "HV_Width_Dia": [
+          5.0,
+          117.606
+        ],
+        "LV_to_HV_Gap": [
+          24.589,
+          215.684
+        ],
+        "LV_Edge_Strip": [
+          3.556,
+          9.815
+        ]
+      }
+    },
+    {
+      "rating_kva": 16000,
+      "count": 67612,
+      "medians": {
+        "Core_Area_min": 119653.75,
+        "Core_Area_max": 247854.19,
+        "Window_Height_min": 3536.9,
+        "Window_Height_max": 7883.1,
+        "Window_Width_min": 198.8,
+        "Window_Width_max": 596.4,
+        "No_Load_Loss": 19179.83,
+        "Load_Loss": 63595.62,
+        "AMTSA1": 288.1,
+        "LV_Strip_Al_SE": 331.84,
+        "LV_Strip_Cu_SE": 859.33,
+        "HV_Wire_Cu_SE": 886.59,
+        "Oil_Cost": 110.01,
+        "MS_Cost": 97.82,
+        "PS_Radiator_Cost": 124.32,
+        "Insulation_Cost": 408.5,
+        "Other_Material_Cost": 113981.51
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          99711.46,
+          133776.96
+        ],
+        "Core_Area_max": [
+          206545.16,
+          277109.41
+        ],
+        "Window_Height_min": [
+          3536.9,
+          3700.0
+        ],
+        "Window_Height_max": [
+          7883.1,
+          8250.0
+        ],
+        "Window_Width_min": [
+          88.8,
+          330.8
+        ],
+        "Window_Width_max": [
+          266.4,
+          992.4
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          8150056.283,
+          12566258.886
+        ],
+        "Core_Width": [
+          388.527,
+          468.54
+        ],
+        "Flux_Density": [
+          1.452,
+          1.696
+        ],
+        "LV_Turns": [
+          4.0,
+          170.0
+        ],
+        "LV_Width_Dia": [
+          33.638,
+          200.0
+        ],
+        "LV_Thickness": [
+          6.346,
+          12.0
+        ],
+        "HV_Width_Dia": [
+          6.567,
+          150.0
+        ],
+        "LV_to_HV_Gap": [
+          25.281,
+          245.682
+        ],
+        "LV_Edge_Strip": [
+          3.671,
+          10.009
+        ]
+      }
+    },
+    {
+      "rating_kva": 25000,
+      "count": 23608,
+      "medians": {
+        "Core_Area_min": 149567.19,
+        "Core_Area_max": 309817.74,
+        "Window_Height_min": 3900.0,
+        "Window_Height_max": 8700.0,
+        "Window_Width_min": 330.8,
+        "Window_Width_max": 992.4,
+        "No_Load_Loss": 20066.55,
+        "Load_Loss": 61441.85,
+        "AMTSA1": 303.64,
+        "LV_Strip_Al_SE": 349.02,
+        "LV_Strip_Cu_SE": 905.8,
+        "HV_Wire_Cu_SE": 934.85,
+        "Oil_Cost": 109.84,
+        "MS_Cost": 103.25,
+        "PS_Radiator_Cost": 125.86,
+        "Insulation_Cost": 431.34,
+        "Other_Material_Cost": 156768.27
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          124639.32,
+          167888.75
+        ],
+        "Core_Area_max": [
+          258181.45,
+          347769.55
+        ],
+        "Window_Height_min": [
+          3700.0,
+          4160.0
+        ],
+        "Window_Height_max": [
+          8250.0,
+          9285.0
+        ],
+        "Window_Width_min": [
+          198.8,
+          380.0
+        ],
+        "Window_Width_max": [
+          596.4,
+          1140.0
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          10227151.782,
+          15588825.179
+        ],
+        "Core_Width": [
+          419.715,
+          530.872
+        ],
+        "Flux_Density": [
+          1.478,
+          1.723
+        ],
+        "LV_Turns": [
+          44.0,
+          379.65
+        ],
+        "LV_Width_Dia": [
+          28.524,
+          104.178
+        ],
+        "LV_Thickness": [
+          5.35,
+          19.402
+        ],
+        "HV_Width_Dia": [
+          5.291,
+          80.505
+        ],
+        "LV_to_HV_Gap": [
+          60.37,
+          516.613
+        ],
+        "LV_Edge_Strip": [
+          6.785,
+          10.53
+        ]
+      }
+    },
+    {
+      "rating_kva": 40000,
+      "count": 23495,
+      "medians": {
+        "Core_Area_min": 189189.19,
+        "Core_Area_max": 391891.89,
+        "Window_Height_min": 4500.0,
+        "Window_Height_max": 10050.0,
+        "Window_Width_min": 330.8,
+        "Window_Width_max": 992.4,
+        "No_Load_Loss": 23447.48,
+        "Load_Loss": 73797.48,
+        "AMTSA1": 329.5,
+        "LV_Strip_Al_SE": 379.33,
+        "LV_Strip_Cu_SE": 980.92,
+        "HV_Wire_Cu_SE": 1013.79,
+        "Oil_Cost": 110.07,
+        "MS_Cost": 112.02,
+        "PS_Radiator_Cost": 127.23,
+        "Insulation_Cost": 465.88,
+        "Other_Material_Cost": 232902.35
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          157657.66,
+          211519.94
+        ],
+        "Core_Area_max": [
+          326576.58,
+          438148.46
+        ],
+        "Window_Height_min": [
+          4160.0,
+          4900.0
+        ],
+        "Window_Height_max": [
+          9285.0,
+          10950.0
+        ],
+        "Window_Width_min": [
+          198.8,
+          380.0
+        ],
+        "Window_Width_max": [
+          596.4,
+          1140.0
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          12452300.838,
+          19656153.02
+        ],
+        "Core_Width": [
+          470.833,
+          596.313
+        ],
+        "Flux_Density": [
+          1.479,
+          1.724
+        ],
+        "LV_Turns": [
+          34.0,
+          305.0
+        ],
+        "LV_Width_Dia": [
+          36.112,
+          143.433
+        ],
+        "LV_Thickness": [
+          6.772,
+          20.0
+        ],
+        "HV_Width_Dia": [
+          8.523,
+          127.944
+        ],
+        "LV_to_HV_Gap": [
+          60.36,
+          518.711
+        ],
+        "LV_Edge_Strip": [
+          6.767,
+          10.548
+        ]
+      }
+    },
+    {
+      "rating_kva": 63000,
+      "count": 23984,
+      "medians": {
+        "Core_Area_min": 237430.55,
+        "Core_Area_max": 491820.42,
+        "Window_Height_min": 5420.0,
+        "Window_Height_max": 12120.0,
+        "Window_Width_min": 330.8,
+        "Window_Width_max": 992.4,
+        "No_Load_Loss": 28729.33,
+        "Load_Loss": 93063.95,
+        "AMTSA1": 344.1,
+        "LV_Strip_Al_SE": 396.85,
+        "LV_Strip_Cu_SE": 1025.83,
+        "HV_Wire_Cu_SE": 1059.49,
+        "Oil_Cost": 109.79,
+        "MS_Cost": 117.12,
+        "PS_Radiator_Cost": 128.38,
+        "Insulation_Cost": 486.12,
+        "Other_Material_Cost": 347714.66
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          197858.79,
+          267553.92
+        ],
+        "Core_Area_max": [
+          409850.35,
+          554218.83
+        ],
+        "Window_Height_min": [
+          4900.0,
+          6100.0
+        ],
+        "Window_Height_max": [
+          10950.0,
+          13650.0
+        ],
+        "Window_Width_min": [
+          198.8,
+          380.0
+        ],
+        "Window_Width_max": [
+          596.4,
+          1140.0
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          15825929.838,
+          24799026.083
+        ],
+        "Core_Width": [
+          527.587,
+          670.568
+        ],
+        "Flux_Density": [
+          1.481,
+          1.724
+        ],
+        "LV_Turns": [
+          28.0,
+          239.0
+        ],
+        "LV_Width_Dia": [
+          45.804,
+          220.0
+        ],
+        "LV_Thickness": [
+          8.582,
+          20.0
+        ],
+        "HV_Width_Dia": [
+          13.345,
+          203.589
+        ],
+        "LV_to_HV_Gap": [
+          60.362,
+          522.181
+        ],
+        "LV_Edge_Strip": [
+          6.809,
+          10.53
+        ]
+      }
+    },
+    {
+      "rating_kva": 80000,
+      "count": 23940,
+      "medians": {
+        "Core_Area_min": 267553.92,
+        "Core_Area_max": 554218.83,
+        "Window_Height_min": 6100.0,
+        "Window_Height_max": 13650.0,
+        "Window_Width_min": 330.8,
+        "Window_Width_max": 992.4,
+        "No_Load_Loss": 32358.24,
+        "Load_Loss": 106485.9,
+        "AMTSA1": 344.26,
+        "LV_Strip_Al_SE": 396.58,
+        "LV_Strip_Cu_SE": 1027.09,
+        "HV_Wire_Cu_SE": 1059.42,
+        "Oil_Cost": 109.89,
+        "MS_Cost": 117.09,
+        "PS_Radiator_Cost": 129.22,
+        "Insulation_Cost": 487.16,
+        "Other_Material_Cost": 431886.92
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          222961.6,
+          299134.37
+        ],
+        "Core_Area_max": [
+          461849.02,
+          619635.49
+        ],
+        "Window_Height_min": [
+          5420.0,
+          6900.0
+        ],
+        "Window_Height_max": [
+          12120.0,
+          15450.0
+        ],
+        "Window_Width_min": [
+          198.8,
+          380.0
+        ],
+        "Window_Width_max": [
+          596.4,
+          1140.0
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          17745048.875,
+          28233135.562
+        ],
+        "Core_Width": [
+          559.181,
+          709.208
+        ],
+        "Flux_Density": [
+          1.48,
+          1.725
+        ],
+        "LV_Turns": [
+          25.0,
+          212.0
+        ],
+        "LV_Width_Dia": [
+          51.16,
+          278.336
+        ],
+        "LV_Thickness": [
+          9.653,
+          20.0
+        ],
+        "HV_Width_Dia": [
+          17.046,
+          257.217
+        ],
+        "LV_to_HV_Gap": [
+          59.979,
+          517.595
+        ],
+        "LV_Edge_Strip": [
+          6.818,
+          10.527
+        ]
+      }
+    },
+    {
+      "rating_kva": 100000,
+      "count": 23798,
+      "medians": {
+        "Core_Area_min": 299134.37,
+        "Core_Area_max": 619635.49,
+        "Window_Height_min": 6900.0,
+        "Window_Height_max": 15450.0,
+        "Window_Width_min": 330.8,
+        "Window_Width_max": 992.4,
+        "No_Load_Loss": 37003.81,
+        "Load_Loss": 123164.38,
+        "AMTSA1": 344.74,
+        "LV_Strip_Al_SE": 396.18,
+        "LV_Strip_Cu_SE": 1027.76,
+        "HV_Wire_Cu_SE": 1059.13,
+        "Oil_Cost": 109.96,
+        "MS_Cost": 117.02,
+        "PS_Radiator_Cost": 129.78,
+        "Insulation_Cost": 485.9,
+        "Other_Material_Cost": 532435.86
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          249278.64,
+          334442.4
+        ],
+        "Core_Area_max": [
+          516362.91,
+          692773.54
+        ],
+        "Window_Height_min": [
+          6100.0,
+          7900.0
+        ],
+        "Window_Height_max": [
+          13650.0,
+          17700.0
+        ],
+        "Window_Width_min": [
+          198.8,
+          380.0
+        ],
+        "Window_Width_max": [
+          596.4,
+          1140.0
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          20221205.472,
+          32590367.876
+        ],
+        "Core_Width": [
+          593.028,
+          750.569
+        ],
+        "Flux_Density": [
+          1.48,
+          1.725
+        ],
+        "LV_Turns": [
+          22.0,
+          190.0
+        ],
+        "LV_Width_Dia": [
+          57.088,
+          350.464
+        ],
+        "LV_Thickness": [
+          10.896,
+          20.0
+        ],
+        "HV_Width_Dia": [
+          21.526,
+          323.342
+        ],
+        "LV_to_HV_Gap": [
+          60.322,
+          515.263
+        ],
+        "LV_Edge_Strip": [
+          6.791,
+          10.525
+        ]
+      }
+    },
+    {
+      "rating_kva": 125000,
+      "count": 23771,
+      "medians": {
+        "Core_Area_min": 334442.4,
+        "Core_Area_max": 692773.54,
+        "Window_Height_min": 7900.0,
+        "Window_Height_max": 17700.0,
+        "Window_Width_min": 330.8,
+        "Window_Width_max": 992.4,
+        "No_Load_Loss": 42229.3,
+        "Load_Loss": 141415.69,
+        "AMTSA1": 344.88,
+        "LV_Strip_Al_SE": 396.66,
+        "LV_Strip_Cu_SE": 1027.13,
+        "HV_Wire_Cu_SE": 1058.61,
+        "Oil_Cost": 110.06,
+        "MS_Cost": 117.1,
+        "PS_Radiator_Cost": 130.38,
+        "Insulation_Cost": 486.1,
+        "Other_Material_Cost": 657693.7
+      },
+      "input_p5_p95": {
+        "Core_Area_min": [
+          278702.0,
+          366363.29
+        ],
+        "Core_Area_max": [
+          577311.28,
+          758895.39
+        ],
+        "Window_Height_min": [
+          6900.0,
+          8900.0
+        ],
+        "Window_Height_max": [
+          15450.0,
+          19950.0
+        ],
+        "Window_Width_min": [
+          198.8,
+          380.0
+        ],
+        "Window_Width_max": [
+          596.4,
+          1140.0
+        ]
+      },
+      "output_p5_p95": {
+        "Total_Cost": [
+          23149779.425,
+          36748436.185
+        ],
+        "Core_Width": [
+          627.251,
+          785.209
+        ],
+        "Flux_Density": [
+          1.478,
+          1.725
+        ],
+        "LV_Turns": [
+          20.0,
+          171.0
+        ],
+        "LV_Width_Dia": [
+          63.757,
+          431.135
+        ],
+        "LV_Thickness": [
+          12.109,
+          20.0
+        ],
+        "HV_Width_Dia": [
+          26.384,
+          392.884
+        ],
+        "LV_to_HV_Gap": [
+          59.892,
+          509.464
+        ],
+        "LV_Edge_Strip": [
+          6.771,
+          10.55
+        ]
+      }
+    }
+  ],
+  "presets": {
+    "200kva": {
+      "Rating": 200,
+      "HV_Line_Voltage": 33000,
+      "LV_Line_Voltage": 433,
+      "Frequency": 50,
+      "Vector_Group": "Dyn11",
+      "Target_Pct_Impedance": 4.761,
+      "Cooling_Type": "KNAN",
+      "Standard_BIL": 170,
+      "Conductor_Material": "Al",
+      "Core_Grade": "M4",
+      "Max_Flux_Density_max": 1.778,
+      "No_Load_Loss": 646.78,
+      "Load_Loss": 2353.39,
+      "AMTSA1": 294.682,
+      "LV_Strip_Al_SE": 345.912,
+      "LV_Strip_Cu_SE": 833.267,
+      "HV_Wire_Cu_SE": 831.483,
+      "Capitalization": 1,
+      "Core_Area_min": 13377.7,
+      "Core_Area_max": 27710.94,
+      "Window_Height_min": 380,
+      "Window_Height_max": 780,
+      "Window_Width_min": 132.8,
+      "Window_Width_max": 398.4,
+      "Oil_Cost": 108.196,
+      "MS_Cost": 91.091,
+      "PS_Radiator_Cost": 96.73,
+      "Insulation_Cost": 447.383,
+      "Other_Material_Cost": 38688.29,
+      "_reference_true_cost": 314651.53
+    },
+    "1mva": {
+      "Rating": 1000,
+      "HV_Line_Voltage": 33000,
+      "LV_Line_Voltage": 433,
+      "Frequency": 50,
+      "Vector_Group": "Dyn11",
+      "Target_Pct_Impedance": 4.633,
+      "Cooling_Type": "ONAF",
+      "Standard_BIL": 170,
+      "Conductor_Material": "Al",
+      "Core_Grade": "Hi-B",
+      "Max_Flux_Density_max": 1.681,
+      "No_Load_Loss": 1878.95,
+      "Load_Loss": 9174.15,
+      "AMTSA1": 239.57,
+      "LV_Strip_Al_SE": 339.807,
+      "LV_Strip_Cu_SE": 684.425,
+      "HV_Wire_Cu_SE": 890.766,
+      "Capitalization": 1,
+      "Core_Area_min": 29913.44,
+      "Core_Area_max": 61963.55,
+      "Window_Height_min": 700,
+      "Window_Height_max": 1500,
+      "Window_Width_min": 132.8,
+      "Window_Width_max": 398.4,
+      "Oil_Cost": 103.325,
+      "MS_Cost": 108.186,
+      "PS_Radiator_Cost": 149.12,
+      "Insulation_Cost": 367.894,
+      "Other_Material_Cost": 33234.25,
+      "_reference_true_cost": 1019378.13
+    },
+    "10mva": {
+      "Rating": 10000,
+      "HV_Line_Voltage": 66000,
+      "LV_Line_Voltage": 660,
+      "Frequency": 50,
+      "Vector_Group": "Dy11y11",
+      "Target_Pct_Impedance": 6.873,
+      "Cooling_Type": "OFAF",
+      "Standard_BIL": 325,
+      "Conductor_Material": "Cu",
+      "Core_Grade": "ZDKH",
+      "Max_Flux_Density_max": 1.784,
+      "No_Load_Loss": 11548.15,
+      "Load_Loss": 46429.13,
+      "AMTSA1": 293.791,
+      "LV_Strip_Al_SE": 266.987,
+      "LV_Strip_Cu_SE": 860.928,
+      "HV_Wire_Cu_SE": 861.452,
+      "Capitalization": 1,
+      "Core_Area_min": 94594.59,
+      "Core_Area_max": 195945.95,
+      "Window_Height_min": 2613.8,
+      "Window_Height_max": 5806.2,
+      "Window_Width_min": 198.8,
+      "Window_Width_max": 596.4,
+      "Oil_Cost": 99.604,
+      "MS_Cost": 111.85,
+      "PS_Radiator_Cost": 104.65,
+      "Insulation_Cost": 498.087,
+      "Other_Material_Cost": 80993.84,
+      "_reference_true_cost": 6940054.91
+    },
+    "25mva": {
+      "Rating": 25000,
+      "HV_Line_Voltage": 400000,
+      "LV_Line_Voltage": 6600,
+      "Frequency": 50,
+      "Vector_Group": "YNd11",
+      "Target_Pct_Impedance": 12.486,
+      "Cooling_Type": "ONAF",
+      "Standard_BIL": 1550,
+      "Conductor_Material": "Cu",
+      "Core_Grade": "M4",
+      "Max_Flux_Density_max": 1.687,
+      "No_Load_Loss": 23627.08,
+      "Load_Loss": 70881.25,
+      "AMTSA1": 321.558,
+      "LV_Strip_Al_SE": 302.668,
+      "LV_Strip_Cu_SE": 895.163,
+      "HV_Wire_Cu_SE": 1028.592,
+      "Capitalization": 0,
+      "Core_Area_min": 149567.19,
+      "Core_Area_max": 309817.74,
+      "Window_Height_min": 3900,
+      "Window_Height_max": 8700,
+      "Window_Width_min": 380,
+      "Window_Width_max": 1140,
+      "Oil_Cost": 119.651,
+      "MS_Cost": 118.53,
+      "PS_Radiator_Cost": 110.22,
+      "Insulation_Cost": 463.639,
+      "Other_Material_Cost": 150249.91,
+      "_reference_true_cost": 13108366.57
+    },
+    "80mva": {
+      "Rating": 80000,
+      "HV_Line_Voltage": 132000,
+      "LV_Line_Voltage": 11000,
+      "Frequency": 50,
+      "Vector_Group": "Dy11y11",
+      "Target_Pct_Impedance": 10.532,
+      "Cooling_Type": "OFAF",
+      "Standard_BIL": 650,
+      "Conductor_Material": "Cu",
+      "Core_Grade": "M5",
+      "Max_Flux_Density_max": 1.773,
+      "No_Load_Loss": 43935.5,
+      "Load_Loss": 131806.5,
+      "AMTSA1": 287.829,
+      "LV_Strip_Al_SE": 373.546,
+      "LV_Strip_Cu_SE": 1141.509,
+      "HV_Wire_Cu_SE": 1198.94,
+      "Capitalization": 1,
+      "Core_Area_min": 267553.92,
+      "Core_Area_max": 554218.83,
+      "Window_Height_min": 6100,
+      "Window_Height_max": 13650,
+      "Window_Width_min": 330.8,
+      "Window_Width_max": 992.4,
+      "Oil_Cost": 124.505,
+      "MS_Cost": 93.562,
+      "PS_Radiator_Cost": 102.25,
+      "Insulation_Cost": 509.895,
+      "Other_Material_Cost": 427665.7,
+      "_reference_true_cost": 22880473.8
+    }
+  }
+}
