@@ -950,7 +950,7 @@ function selectCorePacket(idx) {
   selectedPacketIdx = idx;
   if (idx >= 0) {
     clearWindingSelection(false);
-    selectClearanceZone(-1);
+    clearClearanceVisuals();
   }
   if (activeSceneMats) {
     corePacketMeshes.forEach((meshes, k) => {
@@ -1173,7 +1173,7 @@ function clearWindingSelection(refreshMeshes = true) {
 
 function selectWindingFilter(kind, value) {
   selectCorePacket(-1);
-  selectClearanceZone(-1);
+  clearClearanceVisuals();
   selectedWindingFilter = (selectedWindingFilter && selectedWindingFilter.kind === kind && selectedWindingFilter.value === value)
     ? null
     : { kind, value };
@@ -1342,6 +1342,17 @@ function computeTankAndClearancePlan(spec, geom) {
   };
 }
 
+function clearClearanceVisuals() {
+  selectedClearanceIdx = -1;
+  clearanceZoneMeshes.forEach((entry) => {
+    if (entry.mesh && entry.mesh.material) entry.mesh.material.opacity = 0.16;
+    if (entry.wire && entry.wire.material) entry.wire.material.opacity = 0.65;
+  });
+  document.querySelectorAll('#clearanceAuditBody tr').forEach((tr) => tr.classList.remove('selected'));
+  const insp = document.getElementById('clearanceInspector');
+  if (insp) insp.classList.remove('visible');
+}
+
 function selectClearanceZone(idx) {
   selectedClearanceIdx = idx;
   if (idx >= 0) {
@@ -1350,8 +1361,8 @@ function selectClearanceZone(idx) {
   }
   clearanceZoneMeshes.forEach((entry, k) => {
     const isSel = k === idx;
-    entry.mesh.material.opacity = isSel ? 0.48 : 0.16;
-    entry.wire.material.opacity = isSel ? 1.0 : 0.65;
+    if (entry.mesh && entry.mesh.material) entry.mesh.material.opacity = isSel ? 0.48 : 0.16;
+    if (entry.wire && entry.wire.material) entry.wire.material.opacity = isSel ? 1.0 : 0.65;
   });
   document.querySelectorAll('#clearanceAuditBody tr').forEach((tr) => {
     tr.classList.toggle('selected', Number(tr.dataset.idx) === idx);
@@ -1367,7 +1378,6 @@ function selectClearanceZone(idx) {
       tankMode = 'xray';
       document.querySelectorAll('[data-tank]').forEach(b => b.classList.toggle('active', b.dataset.tank === 'xray'));
       buildTransformer(activeSpec, false);
-      selectClearanceZone(idx);
     }
   } else {
     insp.classList.remove('visible');
@@ -2151,7 +2161,6 @@ function buildTransformer(spec, reframeCamera = false) {
     boxD,
     tankBaseY,
   });
-  renderTankBayUI(currentTankPlan);
 
   const statusColors = { PASS: 0x16a34a, WARN: 0xf59e0b, CLASH: 0xdc2626 };
   currentTankPlan.checks.forEach((chk, idx) => {
@@ -2178,6 +2187,8 @@ function buildTransformer(spec, reframeCamera = false) {
     groups.clearanceZones.add(zMesh);
     clearanceZoneMeshes.push({ mesh: zMesh, wire: zWire });
   });
+
+  renderTankBayUI(currentTankPlan);
 
   // ── 9. CAMERA BOUNDS & DYNAMIC GRID SCALING ──
   const bbox = new THREE.Box3().setFromObject(rootGroup);
@@ -2238,7 +2249,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   }
   if (groups.core && groups.core.visible) visibleTargets.push(...corePacketMeshes.flat());
   for (const item of windingSelectableMeshes) {
-    if (item.mesh.parent && item.mesh.parent.visible) visibleTargets.push(item.mesh);
+    if (item.mesh && item.mesh.parent && item.mesh.parent.visible) visibleTargets.push(item.mesh);
   }
 
   const hits = raycaster.intersectObjects(visibleTargets, false);
@@ -2257,7 +2268,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else {
     selectCorePacket(-1);
     clearWindingSelection(true);
-    selectClearanceZone(-1);
+    clearClearanceVisuals();
   }
 });
 
@@ -2561,7 +2572,7 @@ document.getElementById('zonesToggleBtn').addEventListener('click', (e) => {
   e.currentTarget.classList.toggle('active', showClearanceZones);
   applyLayerVisibility();
 });
-document.getElementById('clearZoneBtn').addEventListener('click', () => selectClearanceZone(-1));
+document.getElementById('clearZoneBtn').addEventListener('click', () => clearClearanceVisuals());
 document.getElementById('exportTankCsvBtn').addEventListener('click', exportTankBomCsv);
 document.getElementById('exportDxfBtn').addEventListener('click', exportAutoCadDxf);
 

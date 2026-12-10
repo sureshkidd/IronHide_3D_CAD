@@ -26,7 +26,6 @@ from contextlib import asynccontextmanager
 from io import BytesIO
 from typing import Any, Optional
 from dxf_export import build_transformer_dxf
-
 import joblib
 import numpy as np
 import pandas as pd
@@ -1062,7 +1061,7 @@ async def export_pdf(spec: TransformerSpec):
     )
 @app.post("/export-dxf")
 async def export_dxf(payload: dict[str, Any]):
-    """Generates & downloads a multi-layer AutoCAD R2010 GA & CNC Tank Cutout DXF."""
+    """Generates & downloads a multi-layer AutoCAD GA & CNC Tank Cutout DXF."""
     try:
         dxf_bytes = build_transformer_dxf(payload)
     except Exception as exc:
@@ -1078,7 +1077,6 @@ async def export_dxf(payload: dict[str, Any]):
         media_type="application/dxf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
-
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("app:app", host="0.0.0.0", port=port, reload=False)

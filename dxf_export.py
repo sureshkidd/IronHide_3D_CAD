@@ -1,44 +1,20 @@
 """
 dxf_export.py — AutoCAD DXF General Arrangement (GA) & CNC Tank Cutout Generator
 for Optimus Prime - Transformer Design Predictor (v4.4).
-
-Generates a multi-layer AutoCAD R2010 (.dxf) drawing in millimeters containing:
-  1. Front Elevation (Rails, rollers, skids, tank, stiffeners, radiators, bushings, conservator)
-  2. Side Elevation (Tank depth, roller bogies, radiator profile, marshalling box, conservator)
-  3. Top Cover Plan / CNC Cutout Pattern (Cover flange, bolt pitch, HV/LV turret & manhole holes)
-  4. Engineering Title Block & Linear Millimeter Dimensions
 """
 
 from io import StringIO
 import math
-import ezdxf
+
+try:
+    import ezdxf
+    _HAS_EZDXF = True
+except ImportError:
+    ezdxf = None
+    _HAS_EZDXF = False
 
 
-def build_transformer_dxf(spec: dict) -> bytes:
-    """Build an AutoCAD R2010 DXF byte stream from transformer design dimensions."""
-    doc = ezdxf.new(dxfversion="R2010")
-    doc.header["$INSUNITS"] = 4  # Millimeters
-
-    # Setup standard layers with AutoCAD ACI colors
-    layers = [
-        ("OUTLINE", 7),       # White/Black main structural outlines
-        ("RADIATORS", 3),     # Green cooling banks & fans
-        ("BUSHINGS", 1),      # Red HV/LV bushings & turret cutouts
-        ("CONSERVATOR", 4),   # Cyan conservator & Buchholz pipe
-        ("CENTERLINES", 2),   # Yellow axes & hole centers
-        ("DIMENSIONS", 5),    # Blue millimeter dimensions
-        ("TITLEBLOCK", 7),    # Title block frame & text
-    ]
-    for name, color in layers:
-        if name not in doc.layers:
-            doc.layers.add(name=name, color=color)
-
-    if "CENTER" not in doc.linetypes:
-        doc.linetypes.add("CENTER", pattern=[1.5, 1.0, -0.25, 0.25, -0.25])
-
-    msp = doc.modelspace()
-
-    # Extract engineering parameters (mm)
+def _compute_ga_dims(spec: dict) -> dict:
     rating = float(spec.get("rating") or spec.get("Rating") or 1000)
     hv_v = float(spec.get("hvVolt") or spec.get("HV_Line_Voltage") or 11000)
     lv_v = float(spec.get("lvVolt") or spec.get("LV_Line_Voltage") or 433)
@@ -55,7 +31,6 @@ def build_transformer_dxf(spec: dict) -> bytes:
     hv_dia = max(2.0, float(spec.get("hvDia") or spec.get("HV_Width_Dia") or 8.0))
     lv_hv_gap = max(12.0, float(spec.get("lvHvGap") or spec.get("LV_to_HV_Gap") or 40.0))
 
-    # Match radial & tank geometry formulas to viewer3d.html
     core_to_mandrel = max(6.0, round(core_w * 0.03))
     mandrel_wall = 4.0 if core_w < 250 else 6.0
     lv_id = core_w + 2.0 * (core_to_mandrel + mandrel_wall)
@@ -101,188 +76,156 @@ def build_transformer_dxf(spec: dict) -> bytes:
     hv_turret_d = round(max(68.0, core_w * 0.35))
     lv_turret_d = round(max(52.0, core_w * 0.25))
 
+    return locals()
+
+
+def _build_pure_python_r12_dxf(d: dict) -> bytes:
+    entities = []
+
+    def add_rect(x0, y0, w, h, layer="OUTLINE"):
+        pts = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h), (x0, y0)]
+        for i in range(4):
+            entities.append(
+                f"0\nLINE\n8\n{layer}\n10\n{pts[i][0]:.1f}\n20\n{pts[i][1]:.1f}\n30\n0.0\n"
+                f"11\n{pts[i+1][0]:.1f}\n21\n{pts[i+1][1]:.1f}\n31\n0.0"
+            )
+
+    def add_circle(cx, cy, r, layer="OUTLINE"):
+        entities.append(f"0\nCIRCLE\n8\n{layer}\n10\n{cx:.1f}\n20\n{cy:.1f}\n30\n0.0\n40\n{r:.1f}")
+
+    tw, td, th = d["tank_w"], d["tank_d"], d["tank_h"]
+    cw, cd, ct = d["cover_w"], d["cover_d"], d["cover_t"]
+    be = d["base_elev"]
+
+    add_rect(-tw * 0.5, be, tw, th, "OUTLINE")
+    add_rect(-cw * 0.5, be + th, cw, ct, "OUTLINE")
+    side_cx = tw + td * 0.8 + 800.0
+    add_rect(side_cx - td * 0.5, be, td, th, "OUTLINE")
+    plan_cy = -(cd * 0.5 + 800.0)
+    add_rect(-cw * 0.5, plan_cy - cd * 0.5, cw, cd, "OUTLINE")
+    for lx in (-d["limb_pitch"], 0.0, d["limb_pitch"]):
+        add_circle(lx * 0.9, plan_cy + td * 0.22, d["hv_turret_d"] * 0.5, "BUSHINGS")
+        add_circle(lx * 0.72, plan_cy - td * 0.24, d["lv_turret_d"] * 0.5, "BUSHINGS")
+
+    body = "\n".join(entities)
+    return f"0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{body}\n0\nENDSEC\n0\nEOF\n".encode("utf-8")
+
+
+def build_transformer_dxf(spec: dict) -> bytes:
+    """Build an AutoCAD DXF byte stream from transformer design dimensions."""
+    d = _compute_ga_dims(spec)
+    if not _HAS_EZDXF:
+        return _build_pure_python_r12_dxf(d)
+
+    doc = ezdxf.new(dxfversion="R2010")
+    doc.header["$INSUNITS"] = 4
+
+    for name, color in [
+        ("OUTLINE", 7), ("RADIATORS", 3), ("BUSHINGS", 1),
+        ("CONSERVATOR", 4), ("CENTERLINES", 2), ("DIMENSIONS", 5), ("TITLEBLOCK", 7),
+    ]:
+        if name not in doc.layers:
+            doc.layers.add(name=name, color=color)
+
+    if "CENTER" not in doc.linetypes:
+        doc.linetypes.add("CENTER", pattern=[1.5, 1.0, -0.25, 0.25, -0.25])
+
+    msp = doc.modelspace()
+    tw, td, th = d["tank_w"], d["tank_d"], d["tank_h"]
+    cw, cd, ct = d["cover_w"], d["cover_d"], d["cover_t"]
+    be, rail_h, wheel_d, skid_h = d["base_elev"], d["rail_h"], d["wheel_d"], d["skid_h"]
+    rad_h, rad_depth, core_w = d["rad_h"], d["rad_depth"], d["core_w"]
+    hv_bush_h, hv_turret_d, lv_turret_d = d["hv_bush_h"], d["hv_turret_d"], d["lv_turret_d"]
+
     def draw_rect(x0, y0, w, h, layer="OUTLINE"):
-        pts = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
-        msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": layer})
+        msp.add_lwpolyline([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)], close=True, dxfattribs={"layer": layer})
 
-    def add_dim_h(x1, x2, y_line, text_override=None):
+    def add_dim_h(x1, x2, y_line, label):
         dim = msp.add_linear_dim(
-            base=((x1 + x2) * 0.5, y_line),
-            p1=(x1, y_line),
-            p2=(x2, y_line),
-            angle=0,
-            text=text_override or "<>",
-            override={"dimtxt": max(28.0, tank_w * 0.018), "dimasz": max(20.0, tank_w * 0.012)},
+            base=((x1 + x2) * 0.5, y_line), p1=(x1, y_line), p2=(x2, y_line), angle=0, text=label,
+            override={"dimtxt": max(28.0, tw * 0.018), "dimasz": max(20.0, tw * 0.012)},
             dxfattribs={"layer": "DIMENSIONS"},
         )
         dim.render()
 
-    def add_dim_v(x_line, y1, y2, text_override=None):
+    def add_dim_v(x_line, y1, y2, label):
         dim = msp.add_linear_dim(
-            base=(x_line, (y1 + y2) * 0.5),
-            p1=(x_line, y1),
-            p2=(x_line, y2),
-            angle=90,
-            text=text_override or "<>",
-            override={"dimtxt": max(28.0, tank_w * 0.018), "dimasz": max(20.0, tank_w * 0.012)},
+            base=(x_line, (y1 + y2) * 0.5), p1=(x_line, y1), p2=(x_line, y2), angle=90, text=label,
+            override={"dimtxt": max(28.0, tw * 0.018), "dimasz": max(20.0, tw * 0.012)},
             dxfattribs={"layer": "DIMENSIONS"},
         )
         dim.render()
 
-    # =========================================================================
-    # VIEW 1: FRONT ELEVATION (Origin X = 0, Ground Y = 0)
-    # =========================================================================
-    draw_rect(-tank_w * 0.58, 0, tank_w * 1.16, rail_h, "OUTLINE")
-    for wx in (-tank_w * 0.34, tank_w * 0.34):
+    # View 1: Front Elevation
+    draw_rect(-tw * 0.58, 0, tw * 1.16, rail_h, "OUTLINE")
+    for wx in (-tw * 0.34, tw * 0.34):
         msp.add_circle((wx, rail_h + wheel_d * 0.5), wheel_d * 0.5, dxfattribs={"layer": "OUTLINE"})
-    draw_rect(-tank_w * 0.52, base_elev - skid_h, tank_w * 1.04, skid_h, "OUTLINE")
+    draw_rect(-tw * 0.52, be - skid_h, tw * 1.04, skid_h, "OUTLINE")
+    draw_rect(-tw * 0.5, be, tw, th, "OUTLINE")
+    draw_rect(-cw * 0.5, be + th, cw, ct, "OUTLINE")
 
-    # Main tank wall & bolted top cover
-    draw_rect(-tank_w * 0.5, base_elev, tank_w, tank_h, "OUTLINE")
-    draw_rect(-cover_w * 0.5, base_elev + tank_h, cover_w, cover_t, "OUTLINE")
-
-    # Vertical stiffener ribs
     rib_w = max(18.0, core_w * 0.055)
     for r in range(5):
-        rx = ((r / 4.0) - 0.5) * (tank_w * 0.82) - rib_w * 0.5
-        draw_rect(rx, base_elev + tank_h * 0.07, rib_w, tank_h * 0.86, "OUTLINE")
+        rx = ((r / 4.0) - 0.5) * (tw * 0.82) - rib_w * 0.5
+        draw_rect(rx, be + th * 0.07, rib_w, th * 0.86, "OUTLINE")
 
-    # Left & Right Radiator Banks + Cooling Fans
-    rad_y0 = base_elev + (tank_h - rad_h) * 0.5
+    rad_y0 = be + (th - rad_h) * 0.5
     for side in (-1, 1):
-        rx0 = side * (tank_w * 0.5 + rad_depth * 0.25) if side == 1 else -(tank_w * 0.5 + rad_depth * 1.25)
+        rx0 = (tw * 0.5 + rad_depth * 0.25) if side == 1 else -(tw * 0.5 + rad_depth * 1.25)
         draw_rect(rx0, rad_y0, rad_depth, rad_h, "RADIATORS")
-        # Header pipes
-        for hy in (rad_y0 + rad_h * 0.12, rad_y0 + rad_h * 0.88):
-            px0 = tank_w * 0.5 if side == 1 else -(tank_w * 0.5 + rad_depth * 0.25)
-            draw_rect(px0, hy - 25.0, rad_depth * 0.25, 50.0, "RADIATORS")
-        if has_fans:
-            fan_x = (tank_w * 0.5 + rad_depth * 1.28) if side == 1 else -(tank_w * 0.5 + rad_depth * 1.28)
+        if d["has_fans"]:
+            fan_x = (tw * 0.5 + rad_depth * 1.28) if side == 1 else -(tw * 0.5 + rad_depth * 1.28)
             msp.add_circle((fan_x, rad_y0 + rad_h * 0.48), min(rad_h * 0.24, 280.0), dxfattribs={"layer": "RADIATORS"})
 
-    # 3 HV Bushings + 3 LV Bushings on Cover
-    cover_top_y = base_elev + tank_h + cover_t
-    limb_xs = [-limb_pitch, 0.0, limb_pitch]
+    cover_top_y = be + th + ct
+    limb_xs = [-d["limb_pitch"], 0.0, d["limb_pitch"]]
     for lx in limb_xs:
         bx = lx * 0.9
         draw_rect(bx - hv_turret_d * 0.5, cover_top_y, hv_turret_d, hv_bush_h * 0.16, "BUSHINGS")
         draw_rect(bx - hv_turret_d * 0.34, cover_top_y + hv_bush_h * 0.16, hv_turret_d * 0.68, hv_bush_h * 0.84, "BUSHINGS")
-        msp.add_line(
-            (bx, cover_top_y - 40.0),
-            (bx, cover_top_y + hv_bush_h + 60.0),
-            dxfattribs={"layer": "CENTERLINES", "linetype": "CENTER"},
-        )
 
-    # Elevated Oil Conservator Tank
-    cons_r = round(max(110.0, tank_h * 0.14))
-    cons_x = -tank_w * 0.44
-    cons_y = cover_top_y + tank_h * 0.36
+    cons_r = round(max(110.0, th * 0.14))
+    cons_x = -tw * 0.44
+    cons_y = cover_top_y + th * 0.36
     msp.add_circle((cons_x, cons_y), cons_r, dxfattribs={"layer": "CONSERVATOR"})
-    draw_rect(cons_x - 20.0, cover_top_y, 40.0, cons_y - cover_top_y - cons_r, "CONSERVATOR")
 
-    # Front Elevation Dimensions
-    add_dim_h(-tank_w * 0.5, tank_w * 0.5, -220.0, f"TANK LENGTH = {tank_w} mm")
-    total_span_x = tank_w * 0.5 + rad_depth * 1.25
+    total_span_x = tw * 0.5 + rad_depth * 1.25
+    add_dim_h(-tw * 0.5, tw * 0.5, -220.0, f"TANK LENGTH = {tw} mm")
     add_dim_h(-total_span_x, total_span_x, -420.0, f"OVERALL WIDTH = {round(total_span_x * 2)} mm")
     add_dim_v(total_span_x + 240.0, 0.0, cover_top_y, f"COVER HEIGHT = {round(cover_top_y)} mm")
     add_dim_v(total_span_x + 460.0, 0.0, cover_top_y + hv_bush_h, f"OVERALL HEIGHT = {round(cover_top_y + hv_bush_h)} mm")
 
-    msp.add_text(
-        "FRONT ELEVATION (GA)",
-        dxfattribs={"layer": "TITLEBLOCK", "height": max(42.0, tank_w * 0.025)},
-    ).set_placement((-tank_w * 0.35, -620.0))
+    # View 2: Side Elevation
+    side_cx = total_span_x + td * 0.85 + 900.0
+    draw_rect(side_cx - td * 0.5, be, td, th, "OUTLINE")
+    draw_rect(side_cx - cd * 0.5, be + th, cd, ct, "OUTLINE")
+    draw_rect(side_cx - td * 0.38, rad_y0, td * 0.76, rad_h, "RADIATORS")
+    add_dim_h(side_cx - td * 0.5, side_cx + td * 0.5, -220.0, f"TANK DEPTH = {td} mm")
 
-    # =========================================================================
-    # VIEW 2: SIDE ELEVATION (Shifted Right)
-    # =========================================================================
-    side_cx = total_span_x + tank_d * 0.85 + 900.0
-    for sz in (-tank_d * 0.36, tank_d * 0.36):
-        draw_rect(side_cx + sz - 45.0, 0.0, 90.0, rail_h, "OUTLINE")
-        draw_rect(side_cx + sz - 65.0, base_elev - skid_h, 130.0, skid_h, "OUTLINE")
-
-    draw_rect(side_cx - tank_d * 0.5, base_elev, tank_d, tank_h, "OUTLINE")
-    draw_rect(side_cx - cover_d * 0.5, base_elev + tank_h, cover_d, cover_t, "OUTLINE")
-
-    # Radiator bank depth profile & marshalling box
-    draw_rect(side_cx - tank_d * 0.38, rad_y0, tank_d * 0.76, rad_h, "RADIATORS")
-    box_d = max(120.0, core_w * 0.28)
-    draw_rect(side_cx + tank_d * 0.12, base_elev + tank_h * 0.22, box_d, tank_h * 0.32, "OUTLINE")
-
-    # Conservator cylinder side profile
-    cons_l = round(max(tank_d * 0.82, core_w * 2.1))
-    draw_rect(side_cx - cons_l * 0.5 - tank_d * 0.14, cons_y - cons_r, cons_l, cons_r * 2.0, "CONSERVATOR")
-
-    add_dim_h(side_cx - tank_d * 0.5, side_cx + tank_d * 0.5, -220.0, f"TANK DEPTH = {tank_d} mm")
-    msp.add_text(
-        "SIDE ELEVATION",
-        dxfattribs={"layer": "TITLEBLOCK", "height": max(42.0, tank_w * 0.025)},
-    ).set_placement((side_cx - tank_d * 0.35, -620.0))
-
-    # =========================================================================
-    # VIEW 3: TOP COVER PLATE CNC CUTOUT & BOLT PLAN (Below Front Elevation)
-    # =========================================================================
-    plan_cy = -(cover_d * 0.5 + 1150.0)
-    draw_rect(-cover_w * 0.5, plan_cy - cover_d * 0.5, cover_w, cover_d, "OUTLINE")
-    draw_rect(-tank_w * 0.5, plan_cy - tank_d * 0.5, tank_w, tank_d, "CENTERLINES")
-
-    # Perimeter flange bolt holes
-    bolt_r = max(7.0, plate_thk * 0.9)
-    bx_edge = cover_w * 0.5 - flange_over * 0.45
-    bz_edge = cover_d * 0.5 - flange_over * 0.45
-    n_cols_x = max(8, round(cover_w / max(120.0, core_w * 0.38)))
-    n_cols_z = max(5, round(cover_d / max(120.0, core_w * 0.38)))
-    for i in range(n_cols_x):
-        bx = -bx_edge + (i / (n_cols_x - 1)) * (bx_edge * 2.0)
-        msp.add_circle((bx, plan_cy - bz_edge), bolt_r, dxfattribs={"layer": "OUTLINE"})
-        msp.add_circle((bx, plan_cy + bz_edge), bolt_r, dxfattribs={"layer": "OUTLINE"})
-    for j in range(1, n_cols_z - 1):
-        bz = -bz_edge + (j / (n_cols_z - 1)) * (bz_edge * 2.0)
-        msp.add_circle((-bx_edge, plan_cy + bz), bolt_r, dxfattribs={"layer": "OUTLINE"})
-        msp.add_circle((bx_edge, plan_cy + bz), bolt_r, dxfattribs={"layer": "OUTLINE"})
-
-    # 3 HV Turret Cutouts + 3 LV Turret Cutouts + Inspection Manhole Cutout
-    hv_plan_y = plan_cy + tank_d * 0.22
-    lv_plan_y = plan_cy - tank_d * 0.24
+    # View 3: Top Cover CNC Cutout Plan
+    plan_cy = -(cd * 0.5 + 1150.0)
+    draw_rect(-cw * 0.5, plan_cy - cd * 0.5, cw, cd, "OUTLINE")
+    draw_rect(-tw * 0.5, plan_cy - td * 0.5, tw, td, "CENTERLINES")
     for lx in limb_xs:
-        msp.add_circle((lx * 0.9, hv_plan_y), hv_turret_d * 0.5, dxfattribs={"layer": "BUSHINGS"})
-        msp.add_circle((lx * 0.72, lv_plan_y), lv_turret_d * 0.5, dxfattribs={"layer": "BUSHINGS"})
+        msp.add_circle((lx * 0.9, plan_cy + td * 0.22), hv_turret_d * 0.5, dxfattribs={"layer": "BUSHINGS"})
+        msp.add_circle((lx * 0.72, plan_cy - td * 0.24), lv_turret_d * 0.5, dxfattribs={"layer": "BUSHINGS"})
+    add_dim_h(-cw * 0.5, cw * 0.5, plan_cy - cd * 0.5 - 200.0, f"COVER LENGTH = {cw} mm")
+    add_dim_v(cw * 0.5 + 220.0, plan_cy - cd * 0.5, plan_cy + cd * 0.5, f"COVER WIDTH = {cd} mm")
 
-    man_r = max(80.0, core_w * 0.24)
-    msp.add_circle((tank_w * 0.28, plan_cy - tank_d * 0.18), man_r, dxfattribs={"layer": "OUTLINE"})
-
-    add_dim_h(-cover_w * 0.5, cover_w * 0.5, plan_cy - cover_d * 0.5 - 200.0, f"COVER LENGTH = {cover_w} mm")
-    add_dim_v(cover_w * 0.5 + 220.0, plan_cy - cover_d * 0.5, plan_cy + cover_d * 0.5, f"COVER WIDTH = {cover_d} mm")
-
-    msp.add_text(
-        "TOP COVER PLATE — CNC CUTOUT & BOLT PATTERN",
-        dxfattribs={"layer": "TITLEBLOCK", "height": max(42.0, tank_w * 0.025)},
-    ).set_placement((-cover_w * 0.45, plan_cy - cover_d * 0.5 - 420.0))
-
-    # =========================================================================
-    # ENGINEERING TITLE BLOCK (Bottom Right of Sheet)
-    # =========================================================================
-    tb_x = side_cx - tank_d * 0.5
-    tb_y = plan_cy - cover_d * 0.5
-    tb_w = max(1450.0, tank_d * 1.1)
-    tb_h = 680.0
+    # Title Block
+    tb_x, tb_y = side_cx - td * 0.5, plan_cy - cd * 0.5
+    tb_w, tb_h = max(1450.0, td * 1.1), 620.0
     draw_rect(tb_x, tb_y, tb_w, tb_h, "TITLEBLOCK")
-
-    txt_h = 34.0
-    title_lines = [
-        f"OPTIMUS PRIME - TRANSFORMER DESIGN PREDICTOR (v4.4)",
-        f"CUSTOMER: {customer}   |   WORK ORDER: {work_order}",
-        f"RATING: {rating:g} kVA   |   VOLTS: {hv_v/1000:g}/{lv_v/1000:g} kV   |   VECTOR: {vg}",
-        f"COOLING: {cooling} ({banks_per_side}x2 Banks)   |   BIL: {bil:g} kV   |   COND/CORE: {conductor}/{core_grade}",
-        f"TANK INNER (L x W x H): {tank_w} x {tank_d} x {tank_h} mm   |   PLATE THK: {plate_thk} mm",
-        f"CORE WIDTH: {core_w:.1f} mm   |   LV-HV GAP: {lv_hv_gap:.1f} mm   |   GENERATED GA DXF",
+    rows = [
+        "OPTIMUS PRIME - TRANSFORMER DESIGN PREDICTOR (v4.4)",
+        f"CUSTOMER: {d['customer']}   |   WORK ORDER: {d['work_order']}",
+        f"RATING: {d['rating']:g} kVA   |   VOLTS: {d['hv_v']/1000:g}/{d['lv_v']/1000:g} kV   |   VECTOR: {d['vg']}",
+        f"COOLING: {d['cooling']}   |   BIL: {d['bil']:g} kV   |   COND/CORE: {d['conductor']}/{d['core_grade']}",
+        f"TANK INNER (L x W x H): {tw} x {td} x {th} mm   |   PLATE THK: {d['plate_thk']} mm",
     ]
-    for idx, line in enumerate(title_lines):
-        row_y = tb_y + tb_h - (idx + 1) * (tb_h / (len(title_lines) + 0.6))
-        msp.add_line((tb_x, row_y - 18.0), (tb_x + tb_w, row_y - 18.0), dxfattribs={"layer": "TITLEBLOCK"})
-        msp.add_text(
-            line,
-            dxfattribs={"layer": "TITLEBLOCK", "height": txt_h if idx > 0 else txt_h * 1.12},
-        ).set_placement((tb_x + 30.0, row_y))
+    for idx, line in enumerate(rows):
+        ry = tb_y + tb_h - (idx + 1) * (tb_h / (len(rows) + 0.6))
+        msp.add_text(line, dxfattribs={"layer": "TITLEBLOCK", "height": 34.0}).set_placement((tb_x + 30.0, ry))
 
     stream = StringIO()
     doc.write(stream)
