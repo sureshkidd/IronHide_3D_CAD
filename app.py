@@ -25,7 +25,7 @@ import warnings
 from contextlib import asynccontextmanager
 from io import BytesIO
 from typing import Any, Optional
-from dxf_export import build_transformer_dxf
+
 import joblib
 import numpy as np
 import pandas as pd
