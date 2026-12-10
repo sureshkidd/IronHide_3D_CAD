@@ -25,6 +25,7 @@ import warnings
 from contextlib import asynccontextmanager
 from io import BytesIO
 from typing import Any, Optional
+from dxf_export import build_transformer_dxf
 
 import joblib
 import numpy as np
@@ -1059,7 +1060,24 @@ async def export_pdf(spec: TransformerSpec):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+@app.post("/export-dxf")
+async def export_dxf(payload: dict[str, Any]):
+    """Generates & downloads a multi-layer AutoCAD R2010 GA & CNC Tank Cutout DXF."""
+    try:
+        dxf_bytes = build_transformer_dxf(payload)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"DXF generation failed: {exc}")
 
+    wo = str(payload.get("workOrder") or payload.get("Work_Order") or "DRAFT")
+    safe_wo = re.sub(r"[^A-Za-z0-9_-]+", "_", wo)
+    rating_val = int(round(float(payload.get("rating") or payload.get("Rating") or 0)))
+    filename = f"Optimus_Prime_Tank_GA_{rating_val}kVA_{safe_wo}.dxf"
+
+    return StreamingResponse(
+        BytesIO(dxf_bytes),
+        media_type="application/dxf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
