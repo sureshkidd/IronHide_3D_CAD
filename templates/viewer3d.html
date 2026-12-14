@@ -230,32 +230,34 @@
       text-align: right;
     }
 
-    /* ── 6-Stage Shop Assembly Timeline Bar (Bottom Center) ── */
+    /* ── 6-Stage Shop Assembly Timeline Ribbon (Collapsible, Closed by Default) ── */
     .assembly-bar {
       position: absolute;
-      bottom: 50px;
+      bottom: 164px;
       left: 50%;
       transform: translateX(-50%);
-      width: min(760px, calc(100% - 24px));
+      width: min(740px, calc(100% - 24px));
       background: var(--panel-bg);
       backdrop-filter: blur(10px);
       border: 1px solid var(--panel-border);
       border-radius: 10px;
-      padding: .42rem .7rem;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+      padding: .42rem .68rem;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
       z-index: 11;
-      display: flex;
+      display: none;
       flex-direction: column;
       gap: .32rem;
     }
+    .assembly-bar.open { display: flex; }
+
     .assembly-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: .5rem;
+      gap: .45rem;
     }
     .stage-title {
-      font-size: .72rem;
+      font-size: .71rem;
       font-weight: 800;
       color: var(--accent);
       white-space: nowrap;
@@ -265,15 +267,16 @@
     .stage-pills {
       display: inline-flex;
       align-items: center;
-      gap: .22rem;
+      gap: .2rem;
+      flex-shrink: 0;
     }
     .stage-pill {
-      padding: .16rem .42rem;
+      padding: .16rem .4rem;
       border-radius: 5px;
       border: 1px solid var(--panel-border);
       background: transparent;
       color: var(--panel-muted);
-      font-size: .66rem;
+      font-size: .65rem;
       font-weight: 700;
       cursor: pointer;
     }
@@ -286,6 +289,22 @@
       background: var(--accent-soft);
       border-color: #60a5fa;
       color: #fff;
+    }
+    .close-ribbon-btn {
+      padding: .14rem .42rem;
+      margin-left: .15rem;
+      border-radius: 5px;
+      border: 1px solid var(--panel-border);
+      background: transparent;
+      color: var(--panel-muted);
+      font-size: .72rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .close-ribbon-btn:hover {
+      background: rgba(220, 38, 38, 0.14);
+      border-color: rgba(220, 38, 38, 0.45);
+      color: #dc2626;
     }
     .assembly-track {
       display: flex;
@@ -672,6 +691,7 @@
       </div>
 
       <div class="ctrl-group">
+        <button class="tbtn" id="assemblyToggleBtn" title="Open / Close 6-Stage Shop Assembly Timeline">🎬 6-Stage</button>
         <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn" id="leadsToggleBtn" title="Toggle Phase & Tap Lead clocking badges">🏷️ Leads</button>
         <button class="tbtn" id="cogToggleBtn" title="Toggle Active-Part Center of Gravity crane marker">🎯 CoG</button>
@@ -681,8 +701,8 @@
       </div>
     </div>
 
-    <!-- ── 6-STAGE SHOP ASSEMBLY TIMELINE SLIDER ── -->
-    <div class="assembly-bar" aria-label="6-Stage Shop Assembly Timeline">
+    <!-- ── 6-STAGE SHOP ASSEMBLY TIMELINE RIBBON (Closes cleanly after use) ── -->
+    <div class="assembly-bar" id="assemblyBar" aria-label="6-Stage Shop Assembly Timeline">
       <div class="assembly-top">
         <span class="stage-title" id="stageLabel">Stage 6 / 6 · Cover Bolting, Bushings &amp; Radiators (Complete)</span>
         <div class="stage-pills">
@@ -693,6 +713,7 @@
           <button type="button" class="stage-pill done" data-stage="4">4. Leads/CoG</button>
           <button type="button" class="stage-pill done" data-stage="5">5. Tanking</button>
           <button type="button" class="stage-pill active" data-stage="6">6. Final</button>
+          <button type="button" class="close-ribbon-btn" id="closeAssemblyBtn" title="Close 6-stage ribbon">✕</button>
         </div>
       </div>
       <div class="assembly-track">
@@ -909,6 +930,7 @@ let tankMode = 'cutaway';
 let explodeFactor = 0.0;
 let assemblyStage = 6.0;
 let isPlayingAssembly = false;
+let autoCloseTimer = null;
 let showCadEdges = true;
 let showDims = false;
 let showLeadLabels = false;
@@ -1926,7 +1948,6 @@ function buildTransformer(spec, reframeCamera = false) {
   const limbCenterY = coreBottomY + yokeH + windowH * 0.5;
   const totalCoreH = yokeH * 2 + windowH;
 
-  // Ensure extra deck width when neutral bushings (YN / n) are present so no bushing touches tank edge
   const hasHvNeutral = vg.toUpperCase().startsWith('YN');
   const hasLvNeutral = vg.slice(1).includes('n');
   const neutralDeckBonus = (hasHvNeutral || hasLvNeutral) ? coreW * 0.42 : 0;
@@ -2025,7 +2046,6 @@ function buildTransformer(spec, reframeCamera = false) {
     }
   }
 
-  // Bay 1 Core 3D Dimension Callouts
   const coreR = coreW * 0.5;
   const dimZ = coreW * 0.64;
   addDimCallout(
@@ -2150,7 +2170,6 @@ function buildTransformer(spec, reframeCamera = false) {
       addLeadBadge(groups.leadLabels, nBadgePos.clone().add(new THREE.Vector3(-0.04, 0, 0.04)), '2n (Neutral)', '#1e293b');
     }
 
-    // LV Riser Busbar (Stage 4): clear in front of top yoke clamping channel
     const busW = Math.max(0.016, coreW * 0.085);
     const busT = Math.max(0.006, coreW * 0.028);
     const coilTopY = limbCenterY + windingH * 0.5;
@@ -2260,7 +2279,6 @@ function buildTransformer(spec, reframeCamera = false) {
       }
     }
 
-    // HV Riser Lead (Stage 4): clear behind top yoke clamping channel
     const hvLeadR = Math.max(0.008, coreW * 0.026);
     const coilTopY = limbCenterY + windingH * 0.5;
     const hvLeadZ = Math.min(hvZ, -(coreW * 0.62));
@@ -2321,7 +2339,7 @@ function buildTransformer(spec, reframeCamera = false) {
     true
   );
 
-  // ── 3B. ACTIVE-PART CENTER OF GRAVITY (CoG) MARKER (STAGE 4 & 5) ──
+  // ── 3B. ACTIVE-PART CENTER OF GRAVITY (CoG) MARKER ──
   const activeLiftKg =
     currentCoreCutPlan.totalCoreMassKg +
     currentWindingPlan.totalConductorMassKg +
@@ -2491,14 +2509,12 @@ function buildTransformer(spec, reframeCamera = false) {
     handwheel.position.set(tankW * 0.42, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.16);
     groups.tank.add(handwheel);
 
-    // Marshalling Cabinet on front-right side zone (z = +0.34*tankD, clear of radiators)
     const boxW = coreW * 0.44;
     const boxH = tankH * 0.32;
     const boxD = coreW * 0.24;
     const mBox = addCadMesh(groups.tank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid);
     mBox.position.set(tankW * 0.5 + boxD * 0.45, tankBaseY + tankH * 0.36, tankD * 0.34);
 
-    // OLTC compartment on front-left side zone (z = +0.32*tankD, clear of left radiators)
     if (rating >= 2500) {
       const oltc = addCadMesh(
         groups.tank,
@@ -2564,7 +2580,7 @@ function buildTransformer(spec, reframeCamera = false) {
     buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, 0, tankW * 0.34);
   }
 
-  // ── 6. PRESSED-STEEL RADIATOR BANKS (Kept in Z ∈ [-0.38·tankD, +0.12·tankD] clear of front boxes) ──
+  // ── 6. PRESSED-STEEL RADIATOR BANKS, FANS & OFAF/ODAF OIL PUMPS ──
   const banksPerSide = rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1);
   const radH = tankH * 0.74;
   const radDepth = Math.max(coreW * 0.7, tankD * 0.36);
@@ -2685,7 +2701,6 @@ function buildTransformer(spec, reframeCamera = false) {
     groups.bushings.add(b);
   }
 
-  // HV Neutral Bushing (1N) staggered cleanly between HV and LV rows on the extended left deck
   if (hasHvNeutral) {
     const bn = buildBushing(hvHeight * 0.48, hvRadius * 0.74, Math.max(5, Math.round(hvSheds * 0.5)), false, mats);
     const hvNeutralX = Math.max(-(tankW * 0.5 - hvRadius * 2.4), -(limbSpacing * 0.9 + hvRadius * 3.8));
@@ -2703,7 +2718,6 @@ function buildTransformer(spec, reframeCamera = false) {
     groups.bushings.add(b);
   }
 
-  // LV Neutral Bushing (2n) aligned in the LV row with guaranteed clearance from 2u and left cover edge
   if (hasLvNeutral) {
     const bnLv = buildBushing(lvHeight * 0.88, lvRadius * 0.9, Math.max(4, lvSheds - 1), false, mats);
     const lvNeutralX = Math.max(-(tankW * 0.5 - lvRadius * 2.2), -(limbSpacing * 0.72 + lvRadius * 3.8));
@@ -2711,7 +2725,6 @@ function buildTransformer(spec, reframeCamera = false) {
     groups.bushings.add(bnLv);
   }
 
-  // Elevated Cylindrical Oil Conservator cantilevered outboard of the left cover flange
   const consR = Math.max(0.11, tankH * 0.13);
   const consL = Math.max(tankD * 0.74, coreW * 1.9);
   const consX = -(tankW * 0.5 + flangeOverhang + consR * 1.15);
@@ -2757,7 +2770,6 @@ function buildTransformer(spec, reframeCamera = false) {
     arm.position.set((consX + bracketAnchorX) * 0.5, coverY - tankH * 0.14, consZ + zOff);
   }
 
-  // Buchholz relay pipe routing from conservator bottom into left cover deck edge
   const pipeTargetX = -(tankW * 0.5 - wallT * 2.8);
   const pipeH = consY - bushTopY - consR * 0.85;
   const buchPipe = addCadMesh(
@@ -2845,6 +2857,18 @@ function syncCss2DGroupVisibility(grp, visible) {
   });
 }
 
+function toggleAssemblyBar(forceState) {
+  if (autoCloseTimer) {
+    clearTimeout(autoCloseTimer);
+    autoCloseTimer = null;
+  }
+  const bar = document.getElementById('assemblyBar');
+  const btn = document.getElementById('assemblyToggleBtn');
+  const next = typeof forceState === 'boolean' ? forceState : !bar.classList.contains('open');
+  bar.classList.toggle('open', next);
+  btn.classList.toggle('active', next);
+}
+
 function updateAssemblyTimelineUI(st) {
   const activeInt = Math.min(6, Math.max(1, Math.round(st)));
   document.getElementById('stageLabel').textContent = STAGE_DESCRIPTIONS[activeInt] || STAGE_DESCRIPTIONS[6];
@@ -2865,25 +2889,21 @@ function applyAssemblyAndTransforms() {
 
   updateAssemblyTimelineUI(st);
 
-  // Stage presence gates
   const showLv = st > 1.05;
   const showHv = st > 2.05;
   const showRisers = st > 3.05;
   const showTank = st > 4.05;
   const showFinal = st > 5.05;
 
-  // Stage drop-in interpolation offsets
   const lvDrop = (1 - easeOutCubic(st - 1)) * dropH;
   const hvDrop = (1 - easeOutCubic(st - 2)) * dropH;
   const riserDrop = (1 - easeOutCubic(st - 3)) * (dropH * 0.45);
-  // During Stage 5 (4 -> 5), entire active part lowers from crane height into tank
   const activeCraneLift = (st >= 4 && st < 5)
     ? (1 - easeOutCubic(st - 4)) * (dropH * 0.92)
     : 0;
   const finalDrop = (1 - easeOutCubic(st - 5)) * (dropH * 0.65);
   const radSlide = (1 - easeOutCubic(st - 5)) * (s * 0.65);
 
-  // Apply combined Assembly Stage + Exploded View positions (at Stage 6 & Explode 0, all are 0,0,0)
   groups.core.position.set(0, activeCraneLift, 0);
   groups.lv.position.set(0, activeCraneLift + lvDrop + e * s * 0.08, e * s * 0.18);
   groups.hv.position.set(0, activeCraneLift + hvDrop + e * s * 0.18, e * s * 0.42);
@@ -2896,7 +2916,6 @@ function applyAssemblyAndTransforms() {
   groups.radiatorsLeft.position.set(-radSlide - e * s * 0.55, 0, 0);
   groups.radiatorsRight.position.set(radSlide + e * s * 0.55, 0, 0);
 
-  // Combine checkbox visibility with stage gating
   const tankVis = showTank && document.getElementById('vis_tank').checked && tankMode !== 'hidden';
   groups.tank.visible = tankVis;
   groups.cover.visible = showFinal && tankVis;
@@ -2911,7 +2930,6 @@ function applyAssemblyAndTransforms() {
   groups.risers.visible = showRisers && (groups.lv.visible || groups.hv.visible);
   groups.core.visible = document.getElementById('vis_core').checked;
 
-  // Show CoG marker automatically in Stage 4-5 (lead check & crane tanking) or when toggled
   const cogVis = showCogOverride || (st >= 3.6 && st < 5.3);
   syncCss2DGroupVisibility(groups.cogMarker, cogVis);
 
@@ -3190,172 +3208,11 @@ document.querySelectorAll('[data-cam]').forEach((btn) => {
   btn.addEventListener('click', () => setCameraView(btn.dataset.cam));
 });
 
-// 6-Stage Shop Assembly Timeline Controls
+// 6-Stage Shop Assembly Timeline Controls (Open, Scrub, Play, Close)
 const assemblySlider = document.getElementById('assemblySlider');
 const playAssemblyBtn = document.getElementById('playAssemblyBtn');
 
 function setAssemblyStage(val, stopPlayback = true) {
-  if (stopPlayback && isPlayingAssembly) {
-    isPlayingAssembly = false;
-    playAssemblyBtn.textContent = '▶ Play';
-    playAssemblyBtn.classList.remove('active');
-  }
-  assemblyStage = Math.max(1, Math.min(6, Number(val)));
-  assemblySlider.value = String(assemblyStage);
-  applyAssemblyAndTransforms();
-}
-
-assemblySlider.addEventListener('input', () => setAssemblyStage(assemblySlider.value, true));
-
-document.querySelectorAll('.stage-pill').forEach((pill) => {
-  pill.addEventListener('click', () => setAssemblyStage(Number(pill.dataset.stage), true));
-});
-
-playAssemblyBtn.addEventListener('click', () => {
-  if (!isPlayingAssembly) {
-    if (assemblyStage >= 5.98) {
-      assemblyStage = 1.0;
-      assemblySlider.value = '1';
-    }
-    isPlayingAssembly = true;
-    playAssemblyBtn.textContent = '⏸ Pause';
-    playAssemblyBtn.classList.add('active');
-  } else {
-    isPlayingAssembly = false;
-    playAssemblyBtn.textContent = '▶ Play';
-    playAssemblyBtn.classList.remove('active');
-  }
-});
-
-// Bay 1 controls
-document.getElementById('bayCoreBtn').addEventListener('click', () => toggleBayDrawer('core'));
-document.getElementById('closeCoreBayBtn').addEventListener('click', () => openBayDrawer(null));
-document.getElementById('coreFocusBtn').addEventListener('click', () => toggleFocusMode('core'));
-document.getElementById('clearPacketBtn').addEventListener('click', () => selectCorePacket(-1));
-document.getElementById('exportCoreCsvBtn').addEventListener('click', exportCoreCutListCsv);
-
-document.getElementById('coreStepsSelect').addEventListener('change', (e) => {
-  coreStepOverride = e.target.value;
-  buildTransformer(activeSpec, false);
-});
-
-// Bay 2 controls
-document.getElementById('bayWindingBtn').addEventListener('click', () => toggleBayDrawer('winding'));
-document.getElementById('closeWindingBayBtn').addEventListener('click', () => openBayDrawer(null));
-document.getElementById('windingFocusBtn').addEventListener('click', () => toggleFocusMode('winding'));
-document.getElementById('clearWindingBtn').addEventListener('click', () => clearWindingSelection(true));
-document.getElementById('exportWindingCsvBtn').addEventListener('click', exportWindingCardCsv);
-
-// Global CAD overlays & theme
-document.getElementById('dimsToggleBtn').addEventListener('click', () => setDimsVisibility(!showDims));
-document.getElementById('leadsToggleBtn').addEventListener('click', () => setLeadLabelsVisibility(!showLeadLabels));
-
-document.getElementById('cogToggleBtn').addEventListener('click', (e) => {
-  showCogOverride = !showCogOverride;
-  e.currentTarget.classList.toggle('active', showCogOverride);
-  applyAssemblyAndTransforms();
-});
-
-document.getElementById('edgesToggleBtn').addEventListener('click', (e) => {
-  showCadEdges = !showCadEdges;
-  e.currentTarget.classList.toggle('active', showCadEdges);
-  for (const line of cadEdgeLines) line.visible = showCadEdges;
-});
-
-document.getElementById('themeToggleBtn').addEventListener('click', () => applyTheme(!isDarkTheme));
-
-const explodeSlider = document.getElementById('explodeSlider');
-const explodeVal = document.getElementById('explodeVal');
-explodeSlider.addEventListener('input', () => {
-  const pct = Number(explodeSlider.value);
-  explodeVal.textContent = `${pct}%`;
-  explodeFactor = pct / 100;
-  applyAssemblyAndTransforms();
-});
-
-['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_core'].forEach((id) => {
-  document.getElementById(id).addEventListener('change', () => {
-    savedLayerVisibility = null;
-    focusMode = null;
-    document.getElementById('coreFocusBtn').classList.remove('active');
-    document.getElementById('windingFocusBtn').classList.remove('active');
-    applyAssemblyAndTransforms();
-  });
-});
-
-document.getElementById('snapshotBtn').addEventListener('click', () => {
-  renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL('image/png');
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `Optimus_Prime_3D_${Math.round(activeSpec.rating || 0)}kVA_${activeSpec.workOrder || 'CAD'}.png`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-});
-
-// ---------------------------------------------------------------------------
-// RESIZE & PARENT BRIDGE (index.html <-> viewer3d.html)
-// ---------------------------------------------------------------------------
-function resizeRenderer() {
-  const w = Math.max(host.clientWidth, 1);
-  const h = Math.max(host.clientHeight, 1);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h, false);
-  labelRenderer.setSize(w, h);
-}
-
-window.addEventListener('resize', resizeRenderer);
-new ResizeObserver(resizeRenderer).observe(host);
-
-window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) return;
-  if (!event.data || typeof event.data !== 'object') return;
-  if (event.data.type === 'UPDATE_TRANSFORMER' && event.data.payload) {
-    applyExternalSpec(event.data.payload);
-  } else if (event.data.type === 'RESIZE_VIEWER') {
-    resizeRenderer();
-    setCameraView('iso');
-  }
-});
-
-// ---------------------------------------------------------------------------
-// INITIALIZE & ANIMATE
-// ---------------------------------------------------------------------------
-syncInputsFromSpec(activeSpec);
-resizeRenderer();
-buildTransformer(activeSpec, true);
-
-if (window.parent && window.parent !== window) {
-  window.parent.postMessage({ type: 'VIEWER3D_READY' }, window.location.origin);
-}
-
-const clock = new THREE.Clock();
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
-
-  if (isPlayingAssembly) {
-    assemblyStage += dt * 0.72;
-    if (assemblyStage >= 6.0) {
-      assemblyStage = 6.0;
-      isPlayingAssembly = false;
-      playAssemblyBtn.textContent = '▶ Play';
-      playAssemblyBtn.classList.remove('active');
-    }
-    assemblySlider.value = String(assemblyStage);
-    applyAssemblyAndTransforms();
-  }
-
-  for (const rotor of fanBlades) {
-    rotor.rotation.x += dt * 7.5;
-  }
-  controls.update();
-  renderer.render(scene, camera);
-  labelRenderer.render(scene, camera);
-}
-animate();
-</script>
-</body>
-</html>
+  if (autoCloseTimer) {
+    clearTimeout(autoCloseTimer);
+    autoCloseTimer = null
