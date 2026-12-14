@@ -556,7 +556,7 @@
       <div class="view-tabs">
         <button type="button" class="tab-btn active" id="tabSheetBtn" onclick="switchView('sheet')">📄 Design Sheet</button>
         <button type="button" class="tab-btn" id="tab3dBtn" onclick="switchView('3d')">🧊 Interactive 3D CAD</button>
-        <a href="/viewer3d" id="openFullscreenBtn" target="_blank" class="secondary-btn">↗ Open 3D Fullscreen</a>
+        <a href="/viewer3d" target="_blank" class="secondary-btn" style="margin-left:auto;">↗ Open 3D Fullscreen</a>
       </div>
 
       <div id="sheetPane">
@@ -824,50 +824,19 @@ function formatLakhsCrores(amount, shortUnit = false) {
   return `${sign}₹ ${inrFormatter.format(Math.round(abs))}`;
 }
 
-function pushTo3dViewer(specObj) {
-  latest3dParams = collectPdfAndFormSpec(specObj);
-  const serialized = JSON.stringify(latest3dParams);
-
+function pushTo3dViewer(params) {
+  latest3dParams = params;
   try {
-    sessionStorage.setItem('optimus_latest_3d_spec', serialized);
-    localStorage.setItem('optimus_latest_3d_spec', serialized);
+    sessionStorage.setItem('optimus_latest_3d_spec', JSON.stringify(params));
   } catch (_) {}
-
-  // Keep the "Open 3D Fullscreen" URL synced with the latest specs
-  const fsBtn = document.getElementById('openFullscreenBtn');
-  if (fsBtn) {
-    fsBtn.href = `/viewer3d?spec=${encodeURIComponent(serialized)}`;
-  }
-
   const frame = document.getElementById('viewer3dFrame');
   if (frame && frame.contentWindow) {
     frame.contentWindow.postMessage(
-      { type: 'UPDATE_TRANSFORMER', payload: latest3dParams },
+      { type: 'UPDATE_TRANSFORMER', payload: params },
       window.location.origin
     );
   }
 }
-
-// Flush latest form & PDF header inputs right before opening fullscreen tab
-const fsBtnEl = document.getElementById('openFullscreenBtn');
-if (fsBtnEl) {
-  fsBtnEl.addEventListener('click', () => {
-    pushTo3dViewer(latest3dParams || {});
-  });
-}
-
-// Respond to both embedded iframe (window.parent) and fullscreen tab (window.opener)
-window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) return;
-  if (event.data && event.data.type === 'VIEWER3D_READY') {
-    const payload = collectPdfAndFormSpec(latest3dParams || {});
-    if (event.source && typeof event.source.postMessage === 'function') {
-      event.source.postMessage({ type: 'UPDATE_TRANSFORMER', payload }, window.location.origin);
-    } else {
-      pushTo3dViewer(payload);
-    }
-  }
-});
 
 function switchView(mode) {
   const is3d = mode === '3d';
