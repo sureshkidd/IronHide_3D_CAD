@@ -39,7 +39,7 @@
     body.embed-mode .layout { grid-template-columns: 1fr; }
     body.embed-mode #sidebar { display: none; }
 
-    /* Left Sidebar (Standalone Mode) */
+    /* Left Sidebar (Standalone / Fullscreen Mode) */
     #sidebar {
       background: #0f172a; border-right: 1px solid #1e293b; color: #e2e8f0;
       display: flex; flex-direction: column; overflow-y: auto; padding: 1rem; gap: .9rem;
@@ -105,7 +105,7 @@
 
     /* 6-Stage Shop Assembly Ribbon (Closed by Default, Positioned Above Spec HUD) */
     .assembly-bar {
-      position: absolute; bottom: 172px; left: 12px;
+      position: absolute; bottom: 184px; left: 12px;
       width: min(690px, calc(100% - 24px)); background: var(--panel-bg); backdrop-filter: blur(10px);
       border: 1px solid var(--panel-border); border-radius: 10px; padding: .42rem .68rem;
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16); z-index: 11; display: none; flex-direction: column; gap: .32rem;
@@ -225,9 +225,10 @@
     #hud {
       position: absolute; bottom: 10px; left: 12px; background: var(--panel-bg); backdrop-filter: blur(8px);
       border: 1px solid var(--panel-border); border-radius: 9px; padding: .5rem .72rem;
-      min-width: 235px; max-width: 335px; font-size: .7rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); z-index: 10; pointer-events: none;
+      min-width: 245px; max-width: 345px; font-size: .7rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); z-index: 10; pointer-events: none;
     }
-    .hud-title { font-weight: 800; color: var(--accent); font-size: .77rem; margin-bottom: .24rem; display: flex; justify-content: space-between; gap: .5rem; }
+    .hud-title { font-weight: 800; color: var(--accent); font-size: .77rem; margin-bottom: .12rem; display: flex; justify-content: space-between; gap: .5rem; }
+    .hud-sub { font-size: .65rem; font-weight: 600; color: var(--panel-muted); margin-bottom: .24rem; }
     .hud-grid { display: grid; grid-template-columns: auto 1fr; gap: .14rem .6rem; }
     .hud-k { color: var(--panel-muted); }
     .hud-v { color: var(--panel-text); font-weight: 600; text-align: right; }
@@ -276,13 +277,14 @@
     </div>
 
     <div>
-      <div class="sec-title">Electrical Specification</div>
+      <div class="sec-title">Document &amp; Electrical Spec</div>
       <div class="param-grid">
-        <div class="field"><label>Rating (kVA)</label><input id="p_rating" type="number" step="any" /></div>
+        <div class="field"><label>Customer</label><input id="p_customer" type="text" /></div>
         <div class="field"><label>Work Order</label><input id="p_workOrder" type="text" /></div>
+        <div class="field"><label>Rating (kVA)</label><input id="p_rating" type="number" step="any" /></div>
+        <div class="field"><label>BIL (kV)</label><input id="p_bil" type="number" step="any" /></div>
         <div class="field"><label>HV Volts (V)</label><input id="p_hvVolt" type="number" step="any" /></div>
         <div class="field"><label>LV Volts (V)</label><input id="p_lvVolt" type="number" step="any" /></div>
-        <div class="field"><label>BIL (kV)</label><input id="p_bil" type="number" step="any" /></div>
         <div class="field">
           <label>Vector Group</label>
           <select id="p_vectorGroup">
@@ -303,6 +305,13 @@
             <option>Cu</option><option>Al</option>
           </select>
         </div>
+        <div class="field">
+          <label>Core Grade</label>
+          <select id="p_coreGrade">
+            <option>M4</option><option>Hi-B</option><option>ZDKH</option>
+            <option>M5</option><option>M6</option><option>AMST</option><option>NL-M4</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -316,13 +325,6 @@
         <div class="field"><label>HV Dia / W</label><input id="p_hvDia" type="number" step="any" /></div>
         <div class="field"><label>LV–HV Gap</label><input id="p_lvHvGap" type="number" step="any" /></div>
         <div class="field"><label>LV Edge Strip</label><input id="p_lvEdgeStrip" type="number" step="any" /></div>
-        <div class="field">
-          <label>Core Grade</label>
-          <select id="p_coreGrade">
-            <option>M4</option><option>Hi-B</option><option>ZDKH</option>
-            <option>M5</option><option>M6</option><option>AMST</option><option>NL-M4</option>
-          </select>
-        </div>
       </div>
     </div>
   </aside>
@@ -520,6 +522,7 @@
         <span id="hudTitle">25,000 kVA · YNd11</span>
         <span id="hudWo">W-SO178</span>
       </div>
+      <div class="hud-sub" id="hudCustomer">Standard Customer</div>
       <div class="hud-grid" id="hudGrid"></div>
     </div>
 
@@ -545,11 +548,11 @@ const IS_EMBED = params.get('embed') === '1' || (window.self !== window.top && p
 if (IS_EMBED) document.body.classList.add('embed-mode');
 
 const PRESETS = {
-  '200kva': { workOrder: 'W-SO165', rating: 200, hvVolt: 11000, lvVolt: 433, bil: 95, vectorGroup: 'Dyn11', cooling: 'ONAN', conductor: 'Cu', coreGrade: 'Hi-B', coreWidth: 141.3, fluxDensity: 1.526, lvTurns: 39, hvTurns: 1716, lvWidth: 20.73, lvThickness: 4.42, hvDia: 4.93, lvHvGap: 29.63, lvEdgeStrip: 4.93, totalCost: '₹ 4,26,466' },
-  '1mva':   { workOrder: 'W-SO165', rating: 1000, hvVolt: 33000, lvVolt: 433, bil: 170, vectorGroup: 'Dyn11', cooling: 'ONAF', conductor: 'Al', coreGrade: 'Hi-B', coreWidth: 219.05, fluxDensity: 1.57, lvTurns: 16, hvTurns: 2112, lvWidth: 63.56, lvThickness: 6.04, hvDia: 5.13, lvHvGap: 54.95, lvEdgeStrip: 5.03, totalCost: '₹ 10,21,997' },
-  '10mva':  { workOrder: 'W-SO165', rating: 10000, hvVolt: 66000, lvVolt: 660, bil: 325, vectorGroup: 'Dy11y11', cooling: 'OFAF', conductor: 'Cu', coreGrade: 'ZDKH', coreWidth: 366.73, fluxDensity: 1.68, lvTurns: 8, hvTurns: 1386, lvWidth: 180.76, lvThickness: 11.98, hvDia: 7.37, lvHvGap: 94.41, lvEdgeStrip: 5.0, totalCost: '₹ 75,67,596' },
-  '25mva':  { workOrder: 'W-SO178', rating: 25000, hvVolt: 400000, lvVolt: 6600, bil: 1550, vectorGroup: 'YNd11', cooling: 'ONAF', conductor: 'Cu', coreGrade: 'M4', coreWidth: 480.28, fluxDensity: 1.591, lvTurns: 85, hvTurns: 2974, lvWidth: 64.36, lvThickness: 11.97, hvDia: 11.16, lvHvGap: 403.49, lvEdgeStrip: 7.58, totalCost: '₹ 1,40,79,090' },
-  '80mva':  { workOrder: 'W-SO165', rating: 80000, hvVolt: 132000, lvVolt: 11000, bil: 650, vectorGroup: 'Dy11y11', cooling: 'ODAF', conductor: 'Cu', coreGrade: 'M5', coreWidth: 645.98, fluxDensity: 1.58, lvTurns: 46, hvTurns: 956, lvWidth: 136.31, lvThickness: 19.46, hvDia: 62.74, lvHvGap: 178.16, lvEdgeStrip: 9.07, totalCost: '₹ 2,37,26,460' },
+  '200kva': { customer: 'Standard Customer', workOrder: 'W-SO165', rating: 200, hvVolt: 11000, lvVolt: 433, bil: 95, vectorGroup: 'Dyn11', cooling: 'ONAN', conductor: 'Cu', coreGrade: 'Hi-B', coreWidth: 141.3, fluxDensity: 1.526, lvTurns: 39, hvTurns: 1716, lvWidth: 20.73, lvThickness: 4.42, hvDia: 4.93, lvHvGap: 29.63, lvEdgeStrip: 4.93, totalCost: '₹ 4,26,466' },
+  '1mva':   { customer: 'Standard Customer', workOrder: 'W-SO165', rating: 1000, hvVolt: 33000, lvVolt: 433, bil: 170, vectorGroup: 'Dyn11', cooling: 'ONAF', conductor: 'Al', coreGrade: 'Hi-B', coreWidth: 219.05, fluxDensity: 1.57, lvTurns: 16, hvTurns: 2112, lvWidth: 63.56, lvThickness: 6.04, hvDia: 5.13, lvHvGap: 54.95, lvEdgeStrip: 5.03, totalCost: '₹ 10,21,997' },
+  '10mva':  { customer: 'Standard Customer', workOrder: 'W-SO165', rating: 10000, hvVolt: 66000, lvVolt: 660, bil: 325, vectorGroup: 'Dy11y11', cooling: 'OFAF', conductor: 'Cu', coreGrade: 'ZDKH', coreWidth: 366.73, fluxDensity: 1.68, lvTurns: 8, hvTurns: 1386, lvWidth: 180.76, lvThickness: 11.98, hvDia: 7.37, lvHvGap: 94.41, lvEdgeStrip: 5.0, totalCost: '₹ 75,67,596' },
+  '25mva':  { customer: 'Standard Customer', workOrder: 'W-SO178', rating: 25000, hvVolt: 400000, lvVolt: 6600, bil: 1550, vectorGroup: 'YNd11', cooling: 'ONAF', conductor: 'Cu', coreGrade: 'M4', coreWidth: 480.28, fluxDensity: 1.591, lvTurns: 85, hvTurns: 2974, lvWidth: 64.36, lvThickness: 11.97, hvDia: 11.16, lvHvGap: 403.49, lvEdgeStrip: 7.58, totalCost: '₹ 1,40,79,090' },
+  '80mva':  { customer: 'Standard Customer', workOrder: 'W-SO165', rating: 80000, hvVolt: 132000, lvVolt: 11000, bil: 650, vectorGroup: 'Dy11y11', cooling: 'ODAF', conductor: 'Cu', coreGrade: 'M5', coreWidth: 645.98, fluxDensity: 1.58, lvTurns: 46, hvTurns: 956, lvWidth: 136.31, lvThickness: 19.46, hvDia: 62.74, lvHvGap: 178.16, lvEdgeStrip: 9.07, totalCost: '₹ 2,37,26,460' },
 };
 
 const COOLING_LABELS = {
@@ -580,7 +583,66 @@ const PHASE_SPECS = [
   { id: 'W', label: 'Phase W (B)', hvLead: '1W', lvLead: '2w', colorHex: 0x2563eb, cssColor: '#2563eb' },
 ];
 
-let activeSpec = { ...PRESETS['25mva'] };
+// ---------------------------------------------------------------------------
+// INITIAL SPEC LOADER (URL ?spec= -> localStorage -> sessionStorage -> Preset)
+// ---------------------------------------------------------------------------
+function loadInitialSpec() {
+  let loaded = null;
+  try {
+    const rawSpec = params.get('spec');
+    if (rawSpec) {
+      loaded = JSON.parse(rawSpec);
+    } else if (params.has('rating')) {
+      loaded = {
+        customer: params.get('customer') || undefined,
+        workOrder: params.get('workOrder') || undefined,
+        rating: parseFloat(params.get('rating')) || undefined,
+        hvVolt: parseFloat(params.get('hvVolt')) || undefined,
+        lvVolt: parseFloat(params.get('lvVolt')) || undefined,
+        bil: parseFloat(params.get('bil')) || undefined,
+        vectorGroup: params.get('vectorGroup') || undefined,
+        cooling: params.get('cooling') || undefined,
+        conductor: params.get('conductor') || undefined,
+        coreGrade: params.get('coreGrade') || undefined,
+        coreWidth: parseFloat(params.get('coreWidth')) || undefined,
+        lvTurns: parseFloat(params.get('lvTurns')) || undefined,
+        hvTurns: parseFloat(params.get('hvTurns')) || undefined,
+        lvWidth: parseFloat(params.get('lvWidth')) || undefined,
+        lvThickness: parseFloat(params.get('lvThickness')) || undefined,
+        hvDia: parseFloat(params.get('hvDia')) || undefined,
+        lvHvGap: parseFloat(params.get('lvHvGap')) || undefined,
+        lvEdgeStrip: parseFloat(params.get('lvEdgeStrip')) || undefined,
+      };
+    }
+  } catch (_) {}
+
+  if (!loaded) {
+    try {
+      const shared = localStorage.getItem('optimus_latest_3d_spec') || sessionStorage.getItem('optimus_latest_3d_spec');
+      if (shared) loaded = JSON.parse(shared);
+    } catch (_) {}
+  }
+
+  return loaded ? { ...PRESETS['25mva'], ...loaded } : { ...PRESETS['25mva'] };
+}
+
+function syncActivePresetChip(ratingVal) {
+  const ratingMap = { 200: '200kva', 1000: '1mva', 10000: '10mva', 25000: '25mva', 80000: '80mva' };
+  const matchKey = ratingMap[Math.round(Number(ratingVal) || 0)] || null;
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.preset === matchKey);
+  });
+}
+
+function persistSpecLocally(specObj) {
+  try {
+    const serialized = JSON.stringify(specObj);
+    sessionStorage.setItem('optimus_latest_3d_spec', serialized);
+    localStorage.setItem('optimus_latest_3d_spec', serialized);
+  } catch (_) {}
+}
+
+let activeSpec = loadInitialSpec();
 let tankMode = 'cutaway';
 let explodeFactor = 0.0;
 let assemblyStage = 6.0;
@@ -602,11 +664,6 @@ let currentWindingPlan = null;
 let currentTankPlan = null;
 let focusMode = null;
 let savedLayerVisibility = null;
-
-try {
-  const cached = sessionStorage.getItem('optimus_latest_3d_spec');
-  if (cached) activeSpec = { ...activeSpec, ...JSON.parse(cached) };
-} catch (_) {}
 
 // ---------------------------------------------------------------------------
 // THREE.JS SCENE, STUDIO IBL & CSS2D RENDERER
@@ -831,6 +888,7 @@ function computeCoreCutPlan(spec, windowHeightMm, limbPitchMm) {
   }
 
   return {
+    customer: spec.customer || 'Standard Customer',
     workOrder: spec.workOrder || 'DRAFT', ratingKva: Number(spec.rating) || 0, coreGrade: grade,
     sheetThicknessMm: sheetThk, stackingFactor: sf, coreWidthMm: Number(D.toFixed(2)),
     maxDepthMm: Number((prevY * 2).toFixed(1)), windowHeightMm: Math.round(windowHeightMm),
@@ -924,9 +982,9 @@ function exportCoreCutListCsv() {
   const p = currentCoreCutPlan;
   const lines = [
     ['Optimus Prime v4.4 - CRGO Core Cutting & Stacking Cut-List'],
-    ['Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva, 'Core Grade', p.coreGrade],
-    ['Sheet Thickness (mm)', p.sheetThicknessMm, 'Stacking Factor', p.stackingFactor, 'Core Width D (mm)', p.coreWidthMm],
-    ['Window Height (mm)', p.windowHeightMm, 'Limb Pitch (mm)', p.limbPitchMm, 'Total Steps', p.nSteps],
+    ['Customer', `"${p.customer}"`, 'Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva],
+    ['Core Grade', p.coreGrade, 'Sheet Thickness (mm)', p.sheetThicknessMm, 'Stacking Factor', p.stackingFactor],
+    ['Core Width D (mm)', p.coreWidthMm, 'Window Height (mm)', p.windowHeightMm, 'Limb Pitch (mm)', p.limbPitchMm],
     ['Gross Stepped Area (cm2)', p.grossAreaCm2, 'Net Core Area (cm2)', p.netAreaCm2, 'Total Core Weight (kg)', p.totalCoreMassKg],
     [],
     ['Step_No', 'Position', 'Width_mm', 'Single_Half_Stack_mm', 'Total_Packet_Stack_mm', 'Limb_Mean_Length_mm', 'Yoke_Mean_Length_mm', 'Lamination_Layers', 'Total_Sheared_Plates', 'Packet_Mass_kg'],
@@ -1017,6 +1075,7 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
   });
 
   return {
+    customer: spec.customer || 'Standard Customer',
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating, conductor: isCu ? 'Cu' : 'Al',
     coilHeightMm: Math.round(coilHeightMm), mandrelIdMm: Number(mandrelIdMm.toFixed(1)),
     lvIdMm: Number(lvIdMm.toFixed(1)), lvOdMm: Number(lvOdMm.toFixed(1)),
@@ -1094,8 +1153,8 @@ function exportWindingCardCsv() {
   const p = currentWindingPlan;
   const lines = [
     ['Optimus Prime v4.4 - Coil Winding Former & Lead-Phasing Shop Card'],
-    ['Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva, 'Vector Group', p.clocking.vg],
-    ['LV Conductor', p.conductor, 'LV Current Density (A/mm2)', p.lvCurrentDensity, 'Coil Axial Height (mm)', p.coilHeightMm],
+    ['Customer', `"${p.customer}"`, 'Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva],
+    ['Vector Group', p.clocking.vg, 'LV Conductor', p.conductor, 'LV Current Density (A/mm2)', p.lvCurrentDensity],
     ['Mandrel ID (mm)', p.mandrelIdMm, 'Finished Coil OD (mm)', p.finishedOdMm, 'Total Conductor Mass (kg)', p.totalConductorMassKg],
     ['Connection Rule', `"${p.clocking.ruleText}"`],
     [],
@@ -1200,6 +1259,7 @@ function computeTankAndClearancePlan(spec, geom) {
   ];
 
   return {
+    customer: spec.customer || 'Standard Customer',
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating,
     tankW, tankD, tankH, coverW, coverD, plateThk, railGaugeMm, wheelDiaMm,
     totalTankSteelKg, netOilLitres, oilMassKg,
@@ -1284,8 +1344,8 @@ function exportTankBomCsv() {
   const p = currentTankPlan;
   const lines = [
     ['Optimus Prime v4.4 - MS Tank Fabrication Cut-List & Clearance Audit'],
-    ['Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva, 'Tank Inner (mm)', `${p.tankW}x${p.tankD}x${p.tankH}`],
-    ['Base Plate Thk (mm)', p.plateThk, 'Rail Gauge (mm)', p.railGaugeMm, 'Roller Wheel Dia (mm)', p.wheelDiaMm],
+    ['Customer', `"${p.customer}"`, 'Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva],
+    ['Tank Inner (mm)', `${p.tankW}x${p.tankD}x${p.tankH}`, 'Base Plate Thk (mm)', p.plateThk, 'Rail Gauge (mm)', p.railGaugeMm],
     ['Total MS Tank Mass (kg)', p.totalTankSteelKg, 'Net Oil Volume (L)', p.netOilLitres, 'Oil Mass (kg)', p.oilMassKg],
     [],
     ['CLEARANCE & CLASH AUDIT'],
@@ -2189,6 +2249,7 @@ function updateHud(spec) {
   const coolCode = String(spec.cooling || 'ONAN').toUpperCase();
   document.getElementById('hudTitle').textContent = `${rating.toLocaleString('en-IN')} kVA · ${spec.vectorGroup}`;
   document.getElementById('hudWo').textContent = spec.workOrder || 'DRAFT';
+  document.getElementById('hudCustomer').textContent = spec.customer || 'Standard Customer';
 
   const coreSummary = currentCoreCutPlan
     ? `${Number(spec.coreWidth).toFixed(1)} mm (${currentCoreCutPlan.nSteps}-Step · ${currentCoreCutPlan.totalCoreMassKg.toLocaleString('en-IN')} kg)`
@@ -2212,7 +2273,7 @@ function updateHud(spec) {
   document.getElementById('hudGrid').innerHTML = rows.map(([k, v]) => `<div class="hud-k">${k}</div><div class="hud-v">${v}</div>`).join('');
 }
 
-const INPUT_KEYS = ['rating', 'workOrder', 'hvVolt', 'lvVolt', 'bil', 'vectorGroup', 'cooling', 'conductor', 'coreWidth', 'lvTurns', 'lvWidth', 'lvThickness', 'hvDia', 'lvHvGap', 'lvEdgeStrip', 'coreGrade'];
+const INPUT_KEYS = ['customer', 'workOrder', 'rating', 'hvVolt', 'lvVolt', 'bil', 'vectorGroup', 'cooling', 'conductor', 'coreWidth', 'lvTurns', 'lvWidth', 'lvThickness', 'hvDia', 'lvHvGap', 'lvEdgeStrip', 'coreGrade'];
 
 function syncInputsFromSpec(spec) {
   for (const key of INPUT_KEYS) {
@@ -2232,7 +2293,9 @@ function readSpecFromInputs() {
 
 function applyExternalSpec(incoming) {
   activeSpec = { ...activeSpec, ...incoming };
+  persistSpecLocally(activeSpec);
   syncInputsFromSpec(activeSpec);
+  syncActivePresetChip(activeSpec.rating);
   buildTransformer(activeSpec, true);
 }
 
@@ -2243,15 +2306,20 @@ document.querySelectorAll('[data-preset]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const key = btn.dataset.preset;
     if (!PRESETS[key]) return;
-    document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
     applyExternalSpec(PRESETS[key]);
   });
 });
 
 for (const key of INPUT_KEYS) {
   const el = document.getElementById(`p_${key}`);
-  if (el) el.addEventListener('change', () => { activeSpec = readSpecFromInputs(); buildTransformer(activeSpec, false); });
+  if (el) {
+    el.addEventListener('change', () => {
+      activeSpec = readSpecFromInputs();
+      persistSpecLocally(activeSpec);
+      syncActivePresetChip(activeSpec.rating);
+      buildTransformer(activeSpec, false);
+    });
+  }
 }
 
 document.querySelectorAll('[data-tank]').forEach((btn) => {
@@ -2378,7 +2446,9 @@ document.getElementById('snapshotBtn').addEventListener('click', () => {
   document.body.appendChild(a); a.click(); a.remove();
 });
 
-// Resize & Parent Bridge
+// ---------------------------------------------------------------------------
+// RESIZE, PARENT / OPENER BRIDGE & LIVE CROSS-TAB SYNC
+// ---------------------------------------------------------------------------
 function resizeRenderer() {
   const w = Math.max(host.clientWidth, 1), h = Math.max(host.clientHeight, 1);
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -2393,12 +2463,26 @@ window.addEventListener('message', (event) => {
   else if (event.data.type === 'RESIZE_VIEWER') { resizeRenderer(); setCameraView('iso'); }
 });
 
-// Initialize & Animate
+window.addEventListener('storage', (event) => {
+  if (event.key === 'optimus_latest_3d_spec' && event.newValue) {
+    try {
+      applyExternalSpec(JSON.parse(event.newValue));
+    } catch (_) {}
+  }
+});
+
+// Initialize & Handshake with Parent / Opener Tab
 syncInputsFromSpec(activeSpec);
+syncActivePresetChip(activeSpec.rating);
 resizeRenderer();
 buildTransformer(activeSpec, true);
 
-if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'VIEWER3D_READY' }, window.location.origin);
+if (window.parent && window.parent !== window) {
+  window.parent.postMessage({ type: 'VIEWER3D_READY' }, window.location.origin);
+}
+if (window.opener && !window.opener.closed) {
+  window.opener.postMessage({ type: 'VIEWER3D_READY' }, window.location.origin);
+}
 
 const clock = new THREE.Clock();
 function animate() {
