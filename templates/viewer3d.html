@@ -134,7 +134,7 @@
       z-index: 5;
     }
 
-    /* 3D CAD Dimension & Phase Callout Pills */
+    /* 3D CAD Dimension, Lead & CoG Callout Pills */
     .cad-dim-label {
       background: var(--panel-bg);
       color: var(--panel-text);
@@ -146,8 +146,13 @@
       white-space: nowrap;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
     }
-    .cad-dim-label.winding-dim {
+    .cad-dim-label.winding-dim { border-color: #d97706; }
+    .cad-dim-label.cog-pill {
       border-color: #d97706;
+      background: #0f172a;
+      color: #fbbf24;
+      font-size: 11px;
+      padding: 3px 8px;
     }
     .cad-lead-badge {
       border-radius: 4px;
@@ -169,7 +174,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: .38rem;
+      gap: .36rem;
       pointer-events: none;
       z-index: 12;
     }
@@ -177,28 +182,28 @@
       pointer-events: auto;
       display: inline-flex;
       align-items: center;
-      gap: .22rem;
+      gap: .2rem;
       background: var(--panel-bg);
       backdrop-filter: blur(8px);
       border: 1px solid var(--panel-border);
       border-radius: 8px;
-      padding: .24rem .36rem;
+      padding: .22rem .34rem;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
     }
     .ctrl-label {
-      font-size: .65rem;
+      font-size: .64rem;
       color: var(--panel-muted);
       font-weight: 700;
-      padding: 0 .18rem;
+      padding: 0 .16rem;
       text-transform: uppercase;
     }
     .tbtn {
-      padding: .22rem .44rem;
+      padding: .21rem .42rem;
       border-radius: 6px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--panel-text);
-      font-size: .71rem;
+      font-size: .7rem;
       font-weight: 600;
       cursor: pointer;
     }
@@ -209,30 +214,105 @@
     .explode-wrap {
       display: inline-flex;
       align-items: center;
-      gap: .32rem;
-      padding: 0 .18rem;
+      gap: .3rem;
+      padding: 0 .16rem;
     }
     .explode-wrap input[type="range"] {
-      width: 72px;
+      width: 68px;
       accent-color: var(--accent-soft);
       cursor: pointer;
     }
     .explode-val {
-      font-size: .7rem;
+      font-size: .69rem;
       color: var(--accent);
       font-weight: 700;
-      min-width: 28px;
+      min-width: 26px;
       text-align: right;
+    }
+
+    /* ── 6-Stage Shop Assembly Timeline Bar (Bottom Center) ── */
+    .assembly-bar {
+      position: absolute;
+      bottom: 50px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, calc(100% - 24px));
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: .42rem .7rem;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+      z-index: 11;
+      display: flex;
+      flex-direction: column;
+      gap: .32rem;
+    }
+    .assembly-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+    }
+    .stage-title {
+      font-size: .72rem;
+      font-weight: 800;
+      color: var(--accent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stage-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: .22rem;
+    }
+    .stage-pill {
+      padding: .16rem .42rem;
+      border-radius: 5px;
+      border: 1px solid var(--panel-border);
+      background: transparent;
+      color: var(--panel-muted);
+      font-size: .66rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .stage-pill.done {
+      border-color: rgba(22, 163, 74, 0.45);
+      color: #16a34a;
+    }
+    body.dark-theme .stage-pill.done { color: #4ade80; }
+    .stage-pill.active {
+      background: var(--accent-soft);
+      border-color: #60a5fa;
+      color: #fff;
+    }
+    .assembly-track {
+      display: flex;
+      align-items: center;
+      gap: .55rem;
+    }
+    .assembly-track input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent-soft);
+      cursor: pointer;
+      height: 5px;
+    }
+    .cog-chip {
+      font-size: .67rem;
+      font-weight: 700;
+      color: var(--panel-muted);
+      white-space: nowrap;
     }
 
     /* ── Shared Manufacturing Bay Drawer Styles ── */
     .bay-drawer {
       position: absolute;
-      top: 54px;
+      top: 52px;
       right: 12px;
       width: 430px;
       max-width: calc(100vw - 24px);
-      max-height: calc(100% - 110px);
+      max-height: calc(100% - 175px);
       display: none;
       flex-direction: column;
       background: var(--panel-bg);
@@ -240,13 +320,13 @@
       border: 1px solid var(--panel-border);
       border-radius: 10px;
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
-      z-index: 11;
+      z-index: 12;
       overflow: hidden;
     }
     .bay-drawer.open { display: flex; }
 
     .bay-header {
-      padding: .58rem .8rem;
+      padding: .54rem .8rem;
       border-bottom: 1px solid var(--panel-border);
       display: flex;
       align-items: center;
@@ -254,7 +334,7 @@
       gap: .5rem;
     }
     .bay-header h2 {
-      font-size: .8rem;
+      font-size: .79rem;
       font-weight: 800;
       color: var(--accent);
       letter-spacing: .2px;
@@ -262,7 +342,7 @@
     .bay-controls {
       display: flex;
       align-items: center;
-      gap: .32rem;
+      gap: .3rem;
     }
     .bay-select {
       height: 25px;
@@ -270,7 +350,7 @@
       border: 1px solid var(--panel-border);
       background: transparent;
       color: var(--panel-text);
-      font-size: .71rem;
+      font-size: .7rem;
       font-weight: 700;
       padding: 0 .35rem;
       cursor: pointer;
@@ -284,24 +364,24 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: .34rem;
-      padding: .48rem .8rem;
+      padding: .44rem .8rem;
       border-bottom: 1px solid var(--panel-border);
       font-size: .68rem;
     }
     .kpi-box {
-      padding: .26rem .34rem;
+      padding: .24rem .32rem;
       border-radius: 6px;
       border: 1px solid var(--panel-border);
     }
-    .kpi-k { color: var(--panel-muted); font-size: .62rem; }
-    .kpi-v { color: var(--panel-text); font-weight: 800; font-size: .73rem; margin-top: 1px; }
+    .kpi-k { color: var(--panel-muted); font-size: .61rem; }
+    .kpi-v { color: var(--panel-text); font-weight: 800; font-size: .72rem; margin-top: 1px; }
 
     .bay-inspector {
       display: none;
-      padding: .4rem .8rem;
+      padding: .38rem .8rem;
       background: var(--row-active);
       border-bottom: 1px solid var(--panel-border);
-      font-size: .71rem;
+      font-size: .7rem;
       font-weight: 600;
       color: var(--panel-text);
       justify-content: space-between;
@@ -315,8 +395,8 @@
       flex: 1;
     }
     .bay-subhead {
-      padding: .36rem .8rem;
-      font-size: .68rem;
+      padding: .34rem .8rem;
+      font-size: .67rem;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: .5px;
@@ -327,7 +407,7 @@
     .bay-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: .7rem;
+      font-size: .69rem;
     }
     .bay-table th {
       position: sticky;
@@ -336,15 +416,15 @@
       color: var(--panel-muted);
       font-weight: 700;
       text-align: right;
-      padding: .32rem .42rem;
+      padding: .3rem .4rem;
       border-bottom: 1px solid var(--panel-border);
       white-space: nowrap;
       z-index: 1;
     }
     .bay-table th:first-child,
-    .bay-table td:first-child { text-align: left; padding-left: .7rem; }
+    .bay-table td:first-child { text-align: left; padding-left: .68rem; }
     .bay-table td {
-      padding: .3rem .42rem;
+      padding: .28rem .4rem;
       text-align: right;
       border-bottom: 1px solid var(--panel-border);
       font-weight: 600;
@@ -367,30 +447,30 @@
       border: 1px solid rgba(255, 255, 255, 0.5);
     }
     .vg-note {
-      padding: .45rem .8rem;
-      font-size: .7rem;
+      padding: .42rem .8rem;
+      font-size: .69rem;
       line-height: 1.35;
       color: var(--panel-text);
       border-bottom: 1px solid var(--panel-border);
     }
 
     .bay-footer {
-      padding: .48rem .8rem;
+      padding: .44rem .8rem;
       border-top: 1px solid var(--panel-border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: .5rem;
-      font-size: .68rem;
+      gap: .45rem;
+      font-size: .67rem;
       color: var(--panel-muted);
     }
     .csv-btn {
-      padding: .32rem .68rem;
+      padding: .3rem .65rem;
       border-radius: 6px;
       border: none;
       background: #16a34a;
       color: #fff;
-      font-size: .72rem;
+      font-size: .71rem;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
@@ -400,44 +480,44 @@
     /* Layer Toggles (Bottom-Right) */
     .layers-bar {
       position: absolute;
-      bottom: 12px;
+      bottom: 10px;
       right: 12px;
       display: flex;
       flex-wrap: wrap;
-      gap: .28rem;
+      gap: .24rem;
       background: var(--panel-bg);
       backdrop-filter: blur(8px);
       border: 1px solid var(--panel-border);
       border-radius: 8px;
-      padding: .34rem .48rem;
+      padding: .28rem .44rem;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
       z-index: 10;
     }
     .layer-chk {
       display: inline-flex;
       align-items: center;
-      gap: .24rem;
-      font-size: .71rem;
+      gap: .22rem;
+      font-size: .69rem;
       font-weight: 600;
       color: var(--panel-text);
       cursor: pointer;
-      padding: .12rem .28rem;
+      padding: .1rem .24rem;
     }
     .layer-chk input { accent-color: var(--accent-soft); cursor: pointer; }
 
     /* Spec HUD (Bottom-Left) */
     #hud {
       position: absolute;
-      bottom: 12px;
+      bottom: 10px;
       left: 12px;
       background: var(--panel-bg);
       backdrop-filter: blur(8px);
       border: 1px solid var(--panel-border);
       border-radius: 9px;
-      padding: .6rem .8rem;
-      min-width: 245px;
-      max-width: 345px;
-      font-size: .73rem;
+      padding: .5rem .72rem;
+      min-width: 235px;
+      max-width: 330px;
+      font-size: .7rem;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
       z-index: 10;
       pointer-events: none;
@@ -445,8 +525,8 @@
     .hud-title {
       font-weight: 800;
       color: var(--accent);
-      font-size: .8rem;
-      margin-bottom: .3rem;
+      font-size: .77rem;
+      margin-bottom: .24rem;
       display: flex;
       justify-content: space-between;
       gap: .5rem;
@@ -454,26 +534,16 @@
     .hud-grid {
       display: grid;
       grid-template-columns: auto 1fr;
-      gap: .16rem .65rem;
+      gap: .14rem .6rem;
     }
     .hud-k { color: var(--panel-muted); }
     .hud-v { color: var(--panel-text); font-weight: 600; text-align: right; }
-
-    .hint {
-      position: absolute;
-      bottom: 50px;
-      right: 14px;
-      font-size: .68rem;
-      font-weight: 600;
-      color: var(--panel-muted);
-      pointer-events: none;
-    }
   </style>
 
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
     }
   }
@@ -595,7 +665,6 @@
         <button class="tbtn" data-cam="windings">Windings</button>
       </div>
 
-      <!-- Manufacturing Bays Toolbar -->
       <div class="ctrl-group">
         <span class="ctrl-label">Bays</span>
         <button class="tbtn bay-btn" id="bayCoreBtn" title="Bay 1: Core Cutting & Stacking Cut-List">⚙️ Bay 1: Core</button>
@@ -605,9 +674,30 @@
       <div class="ctrl-group">
         <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn" id="leadsToggleBtn" title="Toggle Phase & Tap Lead clocking badges">🏷️ Leads</button>
+        <button class="tbtn" id="cogToggleBtn" title="Toggle Active-Part Center of Gravity crane marker">🎯 CoG</button>
         <button class="tbtn active" id="edgesToggleBtn" title="Toggle SolidWorks CAD edge outlines">Edges</button>
         <button class="tbtn" id="themeToggleBtn" title="Switch Light / Dark studio backdrop">🌙 Dark</button>
         <button class="tbtn" id="snapshotBtn" title="Download high-res PNG render">📷 PNG</button>
+      </div>
+    </div>
+
+    <!-- ── 6-STAGE SHOP ASSEMBLY TIMELINE SLIDER ── -->
+    <div class="assembly-bar" aria-label="6-Stage Shop Assembly Timeline">
+      <div class="assembly-top">
+        <span class="stage-title" id="stageLabel">Stage 6 / 6 · Cover Bolting, Bushings &amp; Radiators (Complete)</span>
+        <div class="stage-pills">
+          <button type="button" class="tbtn" id="playAssemblyBtn" title="Play / Pause 6-stage build sequence">▶ Play</button>
+          <button type="button" class="stage-pill done" data-stage="1">1. Core</button>
+          <button type="button" class="stage-pill done" data-stage="2">2. LV</button>
+          <button type="button" class="stage-pill done" data-stage="3">3. HV</button>
+          <button type="button" class="stage-pill done" data-stage="4">4. Leads/CoG</button>
+          <button type="button" class="stage-pill done" data-stage="5">5. Tanking</button>
+          <button type="button" class="stage-pill active" data-stage="6">6. Final</button>
+        </div>
+      </div>
+      <div class="assembly-track">
+        <input type="range" id="assemblySlider" min="1" max="6" step="0.02" value="6" />
+        <span class="cog-chip" id="cogSummaryChip">Active Lift: — kg</span>
       </div>
     </div>
 
@@ -720,8 +810,6 @@
       <div class="hud-grid" id="hudGrid"></div>
     </div>
 
-    <div class="hint">Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom · Click Core or Coil: Inspect</div>
-
     <div class="layers-bar">
       <label class="layer-chk"><input type="checkbox" id="vis_tank" checked /> Tank</label>
       <label class="layer-chk"><input type="checkbox" id="vis_radiators" checked /> Radiators</label>
@@ -739,7 +827,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
-const IS_EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
+const params = new URLSearchParams(window.location.search);
+const IS_EMBED = params.get('embed') === '1' || (window.self !== window.top && params.get('standalone') !== '1');
 if (IS_EMBED) document.body.classList.add('embed-mode');
 
 // ---------------------------------------------------------------------------
@@ -792,14 +881,17 @@ const COOLING_LABELS = {
   KNAF: 'KNAF (Ester Forced Air Fans)',
 };
 
+const STAGE_DESCRIPTIONS = {
+  1: 'Stage 1 / 6 · CRGO Core Stacking, Clamping Channels & Tie Rods',
+  2: 'Stage 2 / 6 · Mandrel Formers, LV Coils & Pressboard Barrier Insertion',
+  3: 'Stage 3 / 6 · Concentric HV Disc Coils & Axial Clamping Strips',
+  4: 'Stage 4 / 6 · Riser Busbars, Lead Phasing & Active-Part CoG Lift Check',
+  5: 'Stage 5 / 6 · Overhead Crane Drop of Active Part into MS Tank',
+  6: 'Stage 6 / 6 · Cover Bolting, Bushings, Conservator & Radiators (Complete)',
+};
+
 const CRGO_SHEET_THICKNESS_MM = {
-  'ZDKH': 0.23,
-  'Hi-B': 0.23,
-  'M4': 0.27,
-  'NL-M4': 0.27,
-  'M5': 0.30,
-  'M6': 0.35,
-  'AMST': 0.35,
+  'ZDKH': 0.23, 'Hi-B': 0.23, 'M4': 0.27, 'NL-M4': 0.27, 'M5': 0.30, 'M6': 0.35, 'AMST': 0.35,
 };
 
 const CRGO_DENSITY_KG_PER_MM3 = 7650 / 1e9;
@@ -815,16 +907,19 @@ const PHASE_SPECS = [
 let activeSpec = { ...PRESETS['25mva'] };
 let tankMode = 'cutaway';
 let explodeFactor = 0.0;
+let assemblyStage = 6.0;
+let isPlayingAssembly = false;
 let showCadEdges = true;
 let showDims = false;
 let showLeadLabels = false;
+let showCogOverride = false;
 let isDarkTheme = false;
 let coreStepOverride = 'auto';
 let selectedPacketIdx = -1;
-let selectedWindingFilter = null; // { kind: 'layer'|'phase', value: string|number }
+let selectedWindingFilter = null;
 let currentCoreCutPlan = null;
 let currentWindingPlan = null;
-let focusMode = null; // 'core' | 'winding' | null
+let focusMode = null;
 let savedLayerVisibility = null;
 
 try {
@@ -868,8 +963,7 @@ controls.zoomToCursor = true;
 controls.zoomSpeed = 1.4;
 controls.maxPolarAngle = Math.PI * 0.485;
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.85);
-scene.add(hemiLight);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.85));
 
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
 keyLight.position.set(10, 17, 13);
@@ -914,25 +1008,11 @@ let cadEdgeLines = [];
 let corePacketMeshes = [];
 let windingSelectableMeshes = [];
 let activeSceneMats = null;
-let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0 };
+let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0, tankH: 2.0 };
 
-const cadEdgeMat = new THREE.LineBasicMaterial({
-  color: 0x1e293b,
-  transparent: true,
-  opacity: 0.68,
-});
-
-const dimLineMat = new THREE.LineBasicMaterial({
-  color: 0x1d4ed8,
-  transparent: true,
-  opacity: 0.9,
-});
-
-const windingDimLineMat = new THREE.LineBasicMaterial({
-  color: 0xd97706,
-  transparent: true,
-  opacity: 0.92,
-});
+const cadEdgeMat = new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.68 });
+const dimLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.9 });
+const windingDimLineMat = new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.92 });
 
 // ---------------------------------------------------------------------------
 // PROCEDURAL PBR TEXTURES
@@ -982,59 +1062,32 @@ function makeMaterials(conductor) {
 
   return {
     coreSteel: new THREE.MeshStandardMaterial({
-      map: lamTex,
-      bumpMap: lamTex,
-      bumpScale: 0.004,
-      color: 0x94a3b8,
-      metalness: 0.84,
-      roughness: 0.30,
+      map: lamTex, bumpMap: lamTex, bumpScale: 0.004,
+      color: 0x94a3b8, metalness: 0.84, roughness: 0.30,
     }),
     coreHighlight: new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.52,
-      metalness: 0.65,
-      roughness: 0.25,
+      color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.52, metalness: 0.65, roughness: 0.25,
     }),
     windingHighlight: new THREE.MeshStandardMaterial({
-      color: 0x34d399,
-      emissive: 0x059669,
-      emissiveIntensity: 0.48,
-      metalness: 0.65,
-      roughness: 0.25,
+      color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.48, metalness: 0.65, roughness: 0.25,
     }),
     coreClamp: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.38 }),
     mandrelMat: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.18, roughness: 0.68 }),
     lvCond: new THREE.MeshStandardMaterial({
-      map: windTex,
-      bumpMap: windTex,
-      bumpScale: 0.005,
-      color: isCu ? 0xd9823b : 0xdbe0e8,
-      metalness: isCu ? 0.82 : 0.78,
-      roughness: isCu ? 0.25 : 0.28,
+      map: windTex, bumpMap: windTex, bumpScale: 0.005,
+      color: isCu ? 0xd9823b : 0xdbe0e8, metalness: isCu ? 0.82 : 0.78, roughness: isCu ? 0.25 : 0.28,
     }),
     hvCond: new THREE.MeshStandardMaterial({
-      map: windTex,
-      bumpMap: windTex,
-      bumpScale: 0.004,
-      color: isCu ? 0xc2631d : 0xb8c0cc,
-      metalness: isCu ? 0.78 : 0.74,
-      roughness: 0.30,
+      map: windTex, bumpMap: windTex, bumpScale: 0.004,
+      color: isCu ? 0xc2631d : 0xb8c0cc, metalness: isCu ? 0.78 : 0.74, roughness: 0.30,
     }),
     busbar: new THREE.MeshStandardMaterial({
-      color: isCu ? 0xd97724 : 0xd1d5db,
-      metalness: 0.88,
-      roughness: 0.20,
+      color: isCu ? 0xd97724 : 0xd1d5db, metalness: 0.88, roughness: 0.20,
     }),
     pressboard: new THREE.MeshStandardMaterial({ color: 0xd9a875, metalness: 0.04, roughness: 0.80 }),
     tankSolid: new THREE.MeshStandardMaterial({ color: 0xb4bdc6, metalness: 0.36, roughness: 0.46 }),
     tankXray: new THREE.MeshPhysicalMaterial({
-      color: 0x3b82f6,
-      transparent: true,
-      opacity: 0.18,
-      roughness: 0.15,
-      metalness: 0.1,
-      depthWrite: false,
+      color: 0x3b82f6, transparent: true, opacity: 0.18, roughness: 0.15, metalness: 0.1, depthWrite: false,
     }),
     radSteel: new THREE.MeshStandardMaterial({ color: 0x9aa5b1, metalness: 0.42, roughness: 0.44 }),
     fanDark: new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.42 }),
@@ -1044,6 +1097,7 @@ function makeMaterials(conductor) {
     brassValve: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 }),
     blueValve: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.48, roughness: 0.40 }),
     breatherBlue: new THREE.MeshStandardMaterial({ color: 0x2563eb, transparent: true, opacity: 0.78, roughness: 0.2 }),
+    cogAmber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.55, roughness: 0.25 }),
     phaseU: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32, metalness: 0.2 }),
     phaseV: new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.32, metalness: 0.2 }),
     phaseW: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.32, metalness: 0.2 }),
@@ -1052,17 +1106,10 @@ function makeMaterials(conductor) {
 }
 
 function addCadMesh(parent, geometry, material, opts = {}) {
-  const {
-    edges = true,
-    threshold = 28,
-    castShadow = true,
-    receiveShadow = false,
-  } = opts;
-
+  const { edges = true, threshold = 28, castShadow = true, receiveShadow = false } = opts;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = castShadow;
   mesh.receiveShadow = receiveShadow;
-
   if (edges) {
     const edgeGeo = new THREE.EdgesGeometry(geometry, threshold);
     const line = new THREE.LineSegments(edgeGeo, cadEdgeMat);
@@ -1070,7 +1117,6 @@ function addCadMesh(parent, geometry, material, opts = {}) {
     mesh.add(line);
     cadEdgeLines.push(line);
   }
-
   parent.add(mesh);
   return mesh;
 }
@@ -1079,14 +1125,11 @@ function disposeGroup(obj) {
   const geometries = new Set();
   const materials = new Set();
   const textures = new Set();
-
   obj.traverse((child) => {
     if (child.isCSS2DObject && child.element && child.element.parentNode) {
       child.element.parentNode.removeChild(child.element);
     }
-    if (child.isInstancedMesh && typeof child.dispose === 'function') {
-      child.dispose();
-    }
+    if (child.isInstancedMesh && typeof child.dispose === 'function') child.dispose();
     if (child.geometry) geometries.add(child.geometry);
     if (
       child.material &&
@@ -1102,7 +1145,6 @@ function disposeGroup(obj) {
       }
     }
   });
-
   geometries.forEach(g => g.dispose());
   textures.forEach(t => t.dispose());
   materials.forEach(m => m.dispose());
@@ -1130,11 +1172,7 @@ function computeCoreCutPlan(spec, windowHeightMm, limbPitchMm) {
   const widthSnap = D < 200 ? 1.0 : 5.0;
 
   const packets = [];
-  let prevY = 0;
-  let grossAreaMm2 = 0;
-  let totalCoreMassKg = 0;
-  let totalLayers = 0;
-  let totalPlates = 0;
+  let prevY = 0, grossAreaMm2 = 0, totalCoreMassKg = 0, totalLayers = 0, totalPlates = 0;
 
   for (let k = 0; k < nSteps; k++) {
     const theta = ((k + 1) / (nSteps + 0.65)) * (Math.PI * 0.5);
@@ -1143,22 +1181,17 @@ function computeCoreCutPlan(spec, windowHeightMm, limbPitchMm) {
     const totalStackMm = k === 0 ? 2 * yOuter : 2 * halfStack;
 
     const rawW = 2 * Math.sqrt(Math.max(0, R * R - yOuter * yOuter));
-    let widthMm = k === 0
-      ? Math.round(D * 10) / 10
-      : Math.max(widthSnap * 4, Math.floor(rawW / widthSnap) * widthSnap);
+    let widthMm = k === 0 ? Math.round(D * 10) / 10 : Math.max(widthSnap * 4, Math.floor(rawW / widthSnap) * widthSnap);
     if (k > 0 && widthMm >= packets[k - 1].widthMm) {
       widthMm = Math.max(widthSnap * 3, packets[k - 1].widthMm - widthSnap);
     }
 
     const limbMeanLenMm = windowHeightMm + widthMm;
     const yokeMeanLenMm = 2 * limbPitchMm;
-
     const areaMm2 = widthMm * totalStackMm;
     const layers = Math.max(1, Math.round(totalStackMm / sheetThk));
     const shearedPlates = layers * 5;
-
-    const volMm3 = areaMm2 * (3 * limbMeanLenMm + 2 * yokeMeanLenMm) * sf;
-    const massKg = volMm3 * CRGO_DENSITY_KG_PER_MM3;
+    const massKg = areaMm2 * (3 * limbMeanLenMm + 2 * yokeMeanLenMm) * sf * CRGO_DENSITY_KG_PER_MM3;
 
     grossAreaMm2 += areaMm2;
     totalCoreMassKg += massKg;
@@ -1179,7 +1212,6 @@ function computeCoreCutPlan(spec, windowHeightMm, limbPitchMm) {
       shearedPlates,
       massKg: Number(massKg.toFixed(1)),
     });
-
     prevY = yOuter;
   }
 
@@ -1204,10 +1236,8 @@ function computeCoreCutPlan(spec, windowHeightMm, limbPitchMm) {
 }
 
 function createMiteredLimbGeometry(w, windowH, depthZ, kind) {
-  const hw = w * 0.5;
-  const hWin = windowH * 0.5;
+  const hw = w * 0.5, hWin = windowH * 0.5;
   const shape = new THREE.Shape();
-
   if (kind === 'left') {
     shape.moveTo(-hw, -hWin - w);
     shape.lineTo(hw, -hWin);
@@ -1229,7 +1259,6 @@ function createMiteredLimbGeometry(w, windowH, depthZ, kind) {
     shape.lineTo(-hw, hWin);
     shape.closePath();
   }
-
   const geo = new THREE.ExtrudeGeometry(shape, { depth: depthZ, bevelEnabled: false });
   geo.translate(0, 0, -depthZ * 0.5);
   return geo;
@@ -1238,7 +1267,6 @@ function createMiteredLimbGeometry(w, windowH, depthZ, kind) {
 function createMiteredYokeGeometry(limbPitch, w, depthZ, isTop) {
   const hw = w * 0.5;
   const shape = new THREE.Shape();
-
   if (isTop) {
     shape.moveTo(-limbPitch + hw, 0);
     shape.lineTo(-hw, 0);
@@ -1258,7 +1286,6 @@ function createMiteredYokeGeometry(limbPitch, w, depthZ, isTop) {
     shape.lineTo(-limbPitch + hw, 0);
     shape.closePath();
   }
-
   const geo = new THREE.ExtrudeGeometry(shape, { depth: depthZ, bevelEnabled: false });
   geo.translate(0, 0, -depthZ * 0.5);
   return geo;
@@ -1406,25 +1433,21 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
   const lvHvGapMm = Math.max(12, Number(spec.lvHvGap) || 40);
   const lvEdgeMm = Math.max(3, Number(spec.lvEdgeStrip) || 5);
 
-  // Radial concentric diameters (mm) from Core Circle outward
   const coreToMandrelMm = Math.max(6, Math.round(coreD * 0.03));
   const mandrelIdMm = coreD + 2 * coreToMandrelMm;
   const mandrelWallMm = coreD < 250 ? 4.0 : 6.0;
   const lvIdMm = mandrelIdMm + 2 * mandrelWallMm;
 
-  // 2-layer helical LV build + cooling oil duct
   const lvRadialMm = Number(Math.max(12, lvThkMm * 2 + 4.0).toFixed(1));
   const lvOdMm = lvIdMm + 2 * lvRadialMm;
 
   const hvIdMm = lvOdMm + 2 * lvHvGapMm;
-  // Multi-disc HV radial build
   const hvRadialMm = Number(Math.max(18, Math.min(coreD * 0.42, hvDiaMm * 4.5)).toFixed(1));
   const hvOdMm = hvIdMm + 2 * hvRadialMm;
 
   const outerStripMm = coreD < 250 ? 6.0 : 10.0;
   const finishedOdMm = hvOdMm + 2 * outerStripMm;
 
-  // Conductor cross-section, current density & 3-phase masses
   const lvCondAreaMm2 = lvWidthMm * lvThkMm;
   const lvLineA = (rating * 1000) / (sqrt3 * lvV);
   const lvPhaseA = clocking.lvConn === 'Delta' ? lvLineA / sqrt3 : lvLineA;
@@ -1489,7 +1512,6 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
     },
   ];
 
-  // Phase & Tap Lead Schedule
   const tapSteps = [
     { tap: 'Tap 1 (+5.0%)', pct: 1.05 },
     { tap: 'Tap 2 (+2.5%)', pct: 1.025 },
@@ -1530,6 +1552,7 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
     hvTurns,
     lvCurrentDensity: Number(lvCurrentDensity.toFixed(2)),
     totalConductorMassKg: lvMassKg + hvMassKg,
+    totalInsulationMassKg: insulMassKg,
     clocking,
     layers,
     phases,
@@ -1851,7 +1874,7 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
 }
 
 // ---------------------------------------------------------------------------
-// PARAMETRIC 3D TRANSFORMER BUILDER
+// PARAMETRIC 3D TRANSFORMER BUILDER (ZERO-OVERLAP GEOMETRY)
 // ---------------------------------------------------------------------------
 function buildTransformer(spec, reframeCamera = false) {
   disposeGroup(rootGroup);
@@ -1878,7 +1901,6 @@ function buildTransformer(spec, reframeCamera = false) {
     ? Math.max(windingH * 1.08, Number(spec.windowHeight) * mmToM)
     : (windingH + coreW * 0.45);
 
-  // Compute Bay 2 Winding Build-Up Plan first so 3D coil radii match exact engineering diameters
   currentWindingPlan = computeWindingBuildPlan(spec, windingH / mmToM);
   renderWindingBayUI(currentWindingPlan);
 
@@ -1889,7 +1911,7 @@ function buildTransformer(spec, reframeCamera = false) {
   const hvInnerR = lvOuterR + lvHvGap;
   const hvOuterR = hvInnerR + (currentWindingPlan.hvRadialMm) * mmToM;
 
-  const phaseGap = Math.max(coreW * 0.18, lvHvGap * 0.45);
+  const phaseGap = Math.max(coreW * 0.22, lvHvGap * 0.48);
   const limbSpacing = hvOuterR * 2 + phaseGap;
 
   // Ground-up vertical stack: Rails -> Bi-directional Roller Wheels -> Base Skids -> Tank
@@ -1904,15 +1926,21 @@ function buildTransformer(spec, reframeCamera = false) {
   const limbCenterY = coreBottomY + yokeH + windowH * 0.5;
   const totalCoreH = yokeH * 2 + windowH;
 
-  const tankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 1.0;
-  const tankD = hvOuterR * 2 + coreW * 1.0;
-  const tankH = totalCoreH + coreW * 0.66;
+  // Ensure extra deck width when neutral bushings (YN / n) are present so no bushing touches tank edge
+  const hasHvNeutral = vg.toUpperCase().startsWith('YN');
+  const hasLvNeutral = vg.slice(1).includes('n');
+  const neutralDeckBonus = (hasHvNeutral || hasLvNeutral) ? coreW * 0.42 : 0;
+
+  const tankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 1.05 + neutralDeckBonus;
+  const tankD = Math.max(hvOuterR * 2 + coreW * 1.05, coreW * 2.1);
+  const tankH = totalCoreH + coreW * 0.68;
   const wallT = Math.max(0.014, coreW * 0.045);
 
   groups = {
     core: new THREE.Group(),
     lv: new THREE.Group(),
     hv: new THREE.Group(),
+    risers: new THREE.Group(),
     tank: new THREE.Group(),
     cover: new THREE.Group(),
     radiatorsLeft: new THREE.Group(),
@@ -1921,6 +1949,7 @@ function buildTransformer(spec, reframeCamera = false) {
     coreDims: new THREE.Group(),
     windingDims: new THREE.Group(),
     leadLabels: new THREE.Group(),
+    cogMarker: new THREE.Group(),
   };
   Object.values(groups).forEach(g => rootGroup.add(g));
 
@@ -2054,13 +2083,11 @@ function buildTransformer(spec, reframeCamera = false) {
     const phPlan = currentWindingPlan.phases[i];
     const phMat = phaseMats[i];
 
-    // Phenolic / Pressboard Winding Mandrel Former
     const mandrel = addCadMesh(groups.lv, mandrelGeo, mats.mandrelMat, { threshold: 40 });
     mandrel.position.set(lx, limbCenterY - windingH * 0.54, 0);
     mandrel.userData.pickTarget = { bay: 'winding', layerKey: 'mandrel', limbIdx: i };
     windingSelectableMeshes.push({ mesh: mandrel, defaultMat: mats.mandrelMat, layerKey: 'mandrel', limbIdx: i });
 
-    // Concentric LV Coil
     const lvCoil = addCadMesh(groups.lv, lvExtrude, mats.lvCond, { threshold: 40 });
     lvCoil.position.set(lx, limbCenterY - windingH * 0.5, 0);
     lvCoil.userData.pickTarget = { bay: 'winding', layerKey: 'lv', limbIdx: i };
@@ -2076,14 +2103,12 @@ function buildTransformer(spec, reframeCamera = false) {
       ring.position.set(lx, limbCenterY + ySign * (windingH * 0.5 + coreW * 0.04), 0);
     }
 
-    // LV-HV Oil-Gap Pressboard Cylinder
     const barrier = new THREE.Mesh(barrierGeo, barrierMat);
     barrier.position.set(lx, limbCenterY, 0);
     barrier.userData.pickTarget = { bay: 'winding', layerKey: 'barrier', limbIdx: i };
     windingSelectableMeshes.push({ mesh: barrier, defaultMat: barrierMat, layerKey: 'barrier', limbIdx: i });
     groups.lv.add(barrier);
 
-    // Color-coded LV start/finish terminal collar on front-left of LV coil (clocked by vector group)
     const lvRad = (phPlan.lvAngle * Math.PI) / 180;
     const stubLen = Math.max(0.04, coreW * 0.22);
     const stubR = Math.max(0.008, coreW * 0.026);
@@ -2113,8 +2138,7 @@ function buildTransformer(spec, reframeCamera = false) {
       phPlan.cssColor
     );
 
-    // Neutral terminal badge on Phase U if vector group includes 'n'
-    if (i === 0 && currentWindingPlan.clocking.hasLvNeutral) {
+    if (i === 0 && hasLvNeutral) {
       const nBadgePos = new THREE.Vector3(lx - lvOuterR * 0.85, limbCenterY - windingH * 0.42, lvOuterR * 0.72);
       const nCollar = addCadMesh(
         groups.lv,
@@ -2126,25 +2150,26 @@ function buildTransformer(spec, reframeCamera = false) {
       addLeadBadge(groups.leadLabels, nBadgePos.clone().add(new THREE.Vector3(-0.04, 0, 0.04)), '2n (Neutral)', '#1e293b');
     }
 
-    // LV Riser Busbar routing up to LV bushing terminal
+    // LV Riser Busbar (Stage 4): clear in front of top yoke clamping channel
     const busW = Math.max(0.016, coreW * 0.085);
     const busT = Math.max(0.006, coreW * 0.028);
     const coilTopY = limbCenterY + windingH * 0.5;
     const jogY = topYokeY + yokeH * 0.56;
+    const riserZ = Math.max(lvOuterR * 0.95, coreW * 0.62);
     const targetX = lx * 0.72;
 
-    const riserVert = addCadMesh(groups.lv, new THREE.BoxGeometry(busW, jogY - coilTopY, busT), mats.busbar);
-    riserVert.position.set(lx, (coilTopY + jogY) * 0.5, lvOuterR * 0.92);
+    const riserVert = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, jogY - coilTopY, busT), mats.busbar);
+    riserVert.position.set(lx, (coilTopY + jogY) * 0.5, riserZ);
 
     const riserHoriz = addCadMesh(
-      groups.lv,
-      new THREE.BoxGeometry(busW, busT, Math.max(0.02, lvZ - lvOuterR * 0.92)),
+      groups.risers,
+      new THREE.BoxGeometry(busW, busT, Math.max(0.02, lvZ - riserZ)),
       mats.busbar
     );
-    riserHoriz.position.set((lx + targetX) * 0.5, jogY, (lvOuterR * 0.92 + lvZ) * 0.5);
+    riserHoriz.position.set((lx + targetX) * 0.5, jogY, (riserZ + lvZ) * 0.5);
 
     const riserStem = addCadMesh(
-      groups.lv,
+      groups.risers,
       new THREE.BoxGeometry(busW, Math.max(0.02, coverY - jogY), busT),
       mats.busbar
     );
@@ -2191,7 +2216,6 @@ function buildTransformer(spec, reframeCamera = false) {
       windingSelectableMeshes.push({ mesh: strip, defaultMat: mats.pressboard, layerKey: 'strips', limbIdx: i });
     }
 
-    // Color-coded HV Start Lead (top disc) + 5 OLTC/OCTC Tap Leads along axial tap zone
     const tapStubLen = Math.max(0.035, coreW * 0.18);
     const tapR = Math.max(0.007, coreW * 0.022);
     const topDiscY = limbCenterY + windingH * 0.38;
@@ -2213,7 +2237,6 @@ function buildTransformer(spec, reframeCamera = false) {
       phPlan.cssColor
     );
 
-    // 5 Tap leads arranged axially on the center tap-zone discs
     for (let tIdx = 0; tIdx < 5; tIdx++) {
       const ty = limbCenterY + (0.18 - tIdx * 0.09) * windingH;
       const tx = lx + hvOuterR * 0.38;
@@ -2227,7 +2250,6 @@ function buildTransformer(spec, reframeCamera = false) {
       tapPin.rotation.x = Math.PI / 2;
       tapPin.position.set(tx, ty, tz);
 
-      // Show Tap 1..5 text callouts on Phase W (right limb) to keep viewport crisp
       if (i === 2) {
         addLeadBadge(
           groups.leadLabels,
@@ -2238,19 +2260,20 @@ function buildTransformer(spec, reframeCamera = false) {
       }
     }
 
-    // HV Riser Lead routing up behind top yoke to HV bushing
+    // HV Riser Lead (Stage 4): clear behind top yoke clamping channel
     const hvLeadR = Math.max(0.008, coreW * 0.026);
     const coilTopY = limbCenterY + windingH * 0.5;
+    const hvLeadZ = Math.min(hvZ, -(coreW * 0.62));
     const hvLead = addCadMesh(
-      groups.hv,
+      groups.risers,
       new THREE.CylinderGeometry(hvLeadR, hvLeadR, Math.max(0.05, coverY - coilTopY), 10),
       mats.busbar,
       { edges: false }
     );
-    hvLead.position.set(lx * 0.9, (coilTopY + coverY) * 0.5, hvZ);
+    hvLead.position.set(lx * 0.9, (coilTopY + coverY) * 0.5, hvLeadZ);
   }
 
-  // Bay 2 Winding 3D Dimension Callouts (Radial Build-up on Phase A & Axial Height on Phase C)
+  // Bay 2 Winding 3D Dimension Callouts
   const wDimZ = hvOuterR + coreW * 0.28;
   const wTopY = limbCenterY + windingH * 0.54;
   const wBotY = limbCenterY - windingH * 0.54;
@@ -2297,6 +2320,46 @@ function buildTransformer(spec, reframeCamera = false) {
     `Coil H: ${currentWindingPlan.coilHeightMm} mm`,
     true
   );
+
+  // ── 3B. ACTIVE-PART CENTER OF GRAVITY (CoG) MARKER (STAGE 4 & 5) ──
+  const activeLiftKg =
+    currentCoreCutPlan.totalCoreMassKg +
+    currentWindingPlan.totalConductorMassKg +
+    currentWindingPlan.totalInsulationMassKg;
+  document.getElementById('cogSummaryChip').textContent = `Active Lift: ${activeLiftKg.toLocaleString('en-IN')} kg`;
+
+  const cogRadius = Math.max(0.045, coreW * 0.16);
+  const cogSphere = new THREE.Mesh(new THREE.SphereGeometry(cogRadius, 18, 18), mats.cogAmber);
+  cogSphere.position.set(0, limbCenterY, 0);
+  groups.cogMarker.add(cogSphere);
+
+  const armLen = Math.max(0.32, coreW * 1.15);
+  const cogLineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b });
+  groups.cogMarker.add(
+    new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-armLen, limbCenterY, 0),
+        new THREE.Vector3(armLen, limbCenterY, 0),
+      ]),
+      cogLineMat
+    )
+  );
+  groups.cogMarker.add(
+    new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, limbCenterY - armLen, 0),
+        new THREE.Vector3(0, limbCenterY + armLen, 0),
+      ]),
+      cogLineMat
+    )
+  );
+
+  const cogDiv = document.createElement('div');
+  cogDiv.className = 'cad-dim-label cog-pill';
+  cogDiv.textContent = `🎯 Active CoG · Lift Weight: ${activeLiftKg.toLocaleString('en-IN')} kg`;
+  const cogLabelObj = new CSS2DObject(cogDiv);
+  cogLabelObj.position.set(0, limbCenterY + armLen * 0.65, hvOuterR * 0.9);
+  groups.cogMarker.add(cogLabelObj);
 
   // ── 4. MILD STEEL MAIN TANK, ROLLER WHEELS, RAILS, STIFFENERS & BOXES ──
   const tankMat = tankMode === 'xray' ? mats.tankXray : mats.tankSolid;
@@ -2428,19 +2491,21 @@ function buildTransformer(spec, reframeCamera = false) {
     handwheel.position.set(tankW * 0.42, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.16);
     groups.tank.add(handwheel);
 
-    const boxW = coreW * 0.48;
+    // Marshalling Cabinet on front-right side zone (z = +0.34*tankD, clear of radiators)
+    const boxW = coreW * 0.44;
     const boxH = tankH * 0.32;
-    const boxD = coreW * 0.28;
+    const boxD = coreW * 0.24;
     const mBox = addCadMesh(groups.tank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid);
-    mBox.position.set(tankW * 0.5 + boxD * 0.45, tankBaseY + tankH * 0.38, tankD * 0.26);
+    mBox.position.set(tankW * 0.5 + boxD * 0.45, tankBaseY + tankH * 0.36, tankD * 0.34);
 
+    // OLTC compartment on front-left side zone (z = +0.32*tankD, clear of left radiators)
     if (rating >= 2500) {
       const oltc = addCadMesh(
         groups.tank,
-        new THREE.BoxGeometry(boxD * 1.15, tankH * 0.56, tankD * 0.36),
+        new THREE.BoxGeometry(boxD * 1.15, tankH * 0.54, tankD * 0.26),
         mats.tankSolid
       );
-      oltc.position.set(-tankW * 0.5 - boxD * 0.5, tankBaseY + tankH * 0.48, tankD * 0.22);
+      oltc.position.set(-tankW * 0.5 - boxD * 0.5, tankBaseY + tankH * 0.46, tankD * 0.32);
     }
   }
 
@@ -2495,15 +2560,16 @@ function buildTransformer(spec, reframeCamera = false) {
       mats.tankSolid,
       { threshold: 35 }
     );
-    manhole.position.set(tankW * 0.28, coverY + coverT + coverT * 0.4, tankD * 0.18);
-    buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, tankD * 0.18, tankW * 0.28);
+    manhole.position.set(tankW * 0.34, coverY + coverT + coverT * 0.4, 0);
+    buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, 0, tankW * 0.34);
   }
 
-  // ── 6. PRESSED-STEEL RADIATOR BANKS, FANS & OFAF/ODAF OIL PUMPS ──
+  // ── 6. PRESSED-STEEL RADIATOR BANKS (Kept in Z ∈ [-0.38·tankD, +0.12·tankD] clear of front boxes) ──
   const banksPerSide = rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1);
   const radH = tankH * 0.74;
   const radDepth = Math.max(coreW * 0.7, tankD * 0.36);
-  const radSpan = (tankD * 0.82) / banksPerSide;
+  const radZoneSpan = tankD * 0.52;
+  const radSpan = radZoneSpan / banksPerSide;
   const hasFans = cooling.includes('F');
   const hasOilPump = cooling.startsWith('OF') || cooling.startsWith('OD');
   const isDirectedOil = cooling.startsWith('OD');
@@ -2513,7 +2579,7 @@ function buildTransformer(spec, reframeCamera = false) {
     const xBase = side * (tankW * 0.5 + radDepth * 0.5 + wallT * 2.5);
 
     for (let b = 0; b < banksPerSide; b++) {
-      const zPos = -tankD * 0.36 + (b + 0.5) * (tankD * 0.72 / banksPerSide);
+      const zPos = -tankD * 0.38 + (b + 0.5) * (radZoneSpan / banksPerSide);
 
       for (const yOff of [radH * 0.42, -radH * 0.42]) {
         const pipe = addCadMesh(
@@ -2590,7 +2656,7 @@ function buildTransformer(spec, reframeCamera = false) {
     if (isDirectedOil) {
       const manifoldY = tankBaseY + tankH * 0.5 - radH * 0.42;
       const manifoldX = side * (tankW * 0.5 + radDepth * 0.28);
-      const manifoldLen = Math.max(tankD * 0.78, coreW * 0.5);
+      const manifoldLen = Math.max(radZoneSpan * 1.02, coreW * 0.5);
 
       const manifold = addCadMesh(
         radGrp,
@@ -2599,11 +2665,11 @@ function buildTransformer(spec, reframeCamera = false) {
         { threshold: 35 }
       );
       manifold.rotation.x = Math.PI / 2;
-      manifold.position.set(manifoldX, manifoldY, 0);
+      manifold.position.set(manifoldX, manifoldY, -tankD * 0.12);
     }
   }
 
-  // ── 7. HV & LV BUSHINGS + OIL CONSERVATOR TANK ──
+  // ── 7. HV & LV BUSHINGS + CANTILEVERED OIL CONSERVATOR TANK ──
   const hvHeight = Math.max(coreW * 1.15, Math.min(tankH * 1.35, (0.35 + Math.sqrt(hvKv) * 0.14) * (coreW / 0.38)));
   const hvRadius = Math.max(0.028, coreW * 0.12);
   const hvSheds = Math.min(20, Math.max(6, Math.round(bil / 75)));
@@ -2613,15 +2679,17 @@ function buildTransformer(spec, reframeCamera = false) {
     const b = buildBushing(hvHeight, hvRadius, hvSheds, isEHV, mats);
     b.position.set(limbXs[i] * 0.9, bushTopY, hvZ);
     if (isEHV) {
-      b.rotation.z = (1 - i) * 0.14;
-      b.rotation.x = -0.08;
+      b.rotation.z = (1 - i) * 0.10;
+      b.rotation.x = -0.06;
     }
     groups.bushings.add(b);
   }
 
-  if (vg.toUpperCase().startsWith('YN')) {
-    const bn = buildBushing(hvHeight * 0.52, hvRadius * 0.78, Math.max(5, Math.round(hvSheds * 0.5)), false, mats);
-    bn.position.set(-tankW * 0.38, bushTopY, hvZ * 0.1);
+  // HV Neutral Bushing (1N) staggered cleanly between HV and LV rows on the extended left deck
+  if (hasHvNeutral) {
+    const bn = buildBushing(hvHeight * 0.48, hvRadius * 0.74, Math.max(5, Math.round(hvSheds * 0.5)), false, mats);
+    const hvNeutralX = Math.max(-(tankW * 0.5 - hvRadius * 2.4), -(limbSpacing * 0.9 + hvRadius * 3.8));
+    bn.position.set(hvNeutralX, bushTopY, hvZ * 0.35);
     groups.bushings.add(bn);
   }
 
@@ -2635,17 +2703,20 @@ function buildTransformer(spec, reframeCamera = false) {
     groups.bushings.add(b);
   }
 
-  if (vg.slice(1).includes('n')) {
+  // LV Neutral Bushing (2n) aligned in the LV row with guaranteed clearance from 2u and left cover edge
+  if (hasLvNeutral) {
     const bnLv = buildBushing(lvHeight * 0.88, lvRadius * 0.9, Math.max(4, lvSheds - 1), false, mats);
-    bnLv.position.set(-tankW * 0.38, bushTopY, lvZ);
+    const lvNeutralX = Math.max(-(tankW * 0.5 - lvRadius * 2.2), -(limbSpacing * 0.72 + lvRadius * 3.8));
+    bnLv.position.set(lvNeutralX, bushTopY, lvZ);
     groups.bushings.add(bnLv);
   }
 
-  const consR = Math.max(0.11, tankH * 0.14);
-  const consL = Math.max(tankD * 0.82, coreW * 2.1);
-  const consX = -tankW * 0.44;
-  const consY = bushTopY + tankH * 0.36;
-  const consZ = -tankD * 0.14;
+  // Elevated Cylindrical Oil Conservator cantilevered outboard of the left cover flange
+  const consR = Math.max(0.11, tankH * 0.13);
+  const consL = Math.max(tankD * 0.74, coreW * 1.9);
+  const consX = -(tankW * 0.5 + flangeOverhang + consR * 1.15);
+  const consY = bushTopY + tankH * 0.42;
+  const consZ = -tankD * 0.12;
 
   const conservator = addCadMesh(
     groups.bushings,
@@ -2667,30 +2738,51 @@ function buildTransformer(spec, reframeCamera = false) {
     cap.position.set(consX, consY, consZ + zSign * (consL * 0.5));
   }
 
+  const bracketAnchorX = -(tankW * 0.5 - wallT * 0.5);
+  const bracketSpanX = Math.abs(consX - bracketAnchorX);
   for (const zOff of [-consL * 0.3, consL * 0.3]) {
+    const postH = consY - (coverY - tankH * 0.14);
     const strut = addCadMesh(
       groups.bushings,
-      new THREE.BoxGeometry(wallT * 2.2, consY - bushTopY, wallT * 2.2),
+      new THREE.BoxGeometry(wallT * 2.2, postH, wallT * 2.2),
       mats.coreClamp
     );
-    strut.position.set(consX, bushTopY + (consY - bushTopY) * 0.5, consZ + zOff);
+    strut.position.set(consX, consY - postH * 0.5, consZ + zOff);
+
+    const arm = addCadMesh(
+      groups.bushings,
+      new THREE.BoxGeometry(bracketSpanX + wallT * 2.2, wallT * 2.2, wallT * 2.2),
+      mats.coreClamp
+    );
+    arm.position.set((consX + bracketAnchorX) * 0.5, coverY - tankH * 0.14, consZ + zOff);
   }
 
-  const pipeH = consY - bushTopY - consR * 0.7;
+  // Buchholz relay pipe routing from conservator bottom into left cover deck edge
+  const pipeTargetX = -(tankW * 0.5 - wallT * 2.8);
+  const pipeH = consY - bushTopY - consR * 0.85;
   const buchPipe = addCadMesh(
     groups.bushings,
-    new THREE.CylinderGeometry(coreW * 0.055, coreW * 0.055, Math.max(0.08, pipeH), 14),
+    new THREE.CylinderGeometry(coreW * 0.05, coreW * 0.05, Math.max(0.08, pipeH), 14),
     mats.radSteel,
     { threshold: 35 }
   );
-  buchPipe.position.set(consX + consR * 0.9, bushTopY + pipeH * 0.5, consZ);
+  buchPipe.position.set(pipeTargetX, bushTopY + pipeH * 0.5, consZ);
+
+  const buchHoriz = addCadMesh(
+    groups.bushings,
+    new THREE.CylinderGeometry(coreW * 0.05, coreW * 0.05, Math.abs(consX - pipeTargetX), 14),
+    mats.radSteel,
+    { threshold: 35 }
+  );
+  buchHoriz.rotation.z = Math.PI / 2;
+  buchHoriz.position.set((consX + pipeTargetX) * 0.5, bushTopY + pipeH, consZ);
 
   const buchBox = addCadMesh(
     groups.bushings,
-    new THREE.BoxGeometry(coreW * 0.22, coreW * 0.18, coreW * 0.22),
+    new THREE.BoxGeometry(coreW * 0.20, coreW * 0.16, coreW * 0.20),
     mats.coreClamp
   );
-  buchBox.position.set(consX + consR * 0.9, bushTopY + pipeH * 0.55, consZ);
+  buchBox.position.set((consX + pipeTargetX) * 0.5, bushTopY + pipeH, consZ);
 
   const breather = addCadMesh(
     groups.bushings,
@@ -2713,6 +2805,7 @@ function buildTransformer(spec, reframeCamera = false) {
     focusY,
     radius,
     scaleUnit: Math.max(tankH, tankW * 0.6),
+    tankH,
   };
 
   const gridScale = Math.max(0.25, radius / 4.5);
@@ -2725,11 +2818,107 @@ function buildTransformer(spec, reframeCamera = false) {
   controls.minDistance = radius * 0.16;
   controls.maxDistance = radius * 6.5;
 
-  applyLayerVisibility();
-  applyExplode(explodeFactor);
+  applyAssemblyAndTransforms();
   updateHud(spec);
 
   if (reframeCamera) setCameraView('iso');
+}
+
+// ---------------------------------------------------------------------------
+// 6-STAGE SHOP ASSEMBLY TIMELINE + EXPLODED VIEW + LAYER VISIBILITY
+// ---------------------------------------------------------------------------
+function clamp01(x) {
+  return Math.max(0, Math.min(1, x));
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - clamp01(t), 3);
+}
+
+function syncCss2DGroupVisibility(grp, visible) {
+  if (!grp) return;
+  grp.visible = visible;
+  grp.traverse((obj) => {
+    if (obj.isCSS2DObject && obj.element) {
+      obj.element.style.display = visible ? 'block' : 'none';
+    }
+  });
+}
+
+function updateAssemblyTimelineUI(st) {
+  const activeInt = Math.min(6, Math.max(1, Math.round(st)));
+  document.getElementById('stageLabel').textContent = STAGE_DESCRIPTIONS[activeInt] || STAGE_DESCRIPTIONS[6];
+
+  document.querySelectorAll('.stage-pill').forEach((pill) => {
+    const s = Number(pill.dataset.stage);
+    pill.classList.toggle('active', s === activeInt);
+    pill.classList.toggle('done', s < activeInt);
+  });
+}
+
+function applyAssemblyAndTransforms() {
+  if (!groups.core) return;
+  const st = assemblyStage;
+  const e = explodeFactor;
+  const s = modelBounds.scaleUnit || 1.5;
+  const dropH = (modelBounds.tankH || 1.8) * 0.85;
+
+  updateAssemblyTimelineUI(st);
+
+  // Stage presence gates
+  const showLv = st > 1.05;
+  const showHv = st > 2.05;
+  const showRisers = st > 3.05;
+  const showTank = st > 4.05;
+  const showFinal = st > 5.05;
+
+  // Stage drop-in interpolation offsets
+  const lvDrop = (1 - easeOutCubic(st - 1)) * dropH;
+  const hvDrop = (1 - easeOutCubic(st - 2)) * dropH;
+  const riserDrop = (1 - easeOutCubic(st - 3)) * (dropH * 0.45);
+  // During Stage 5 (4 -> 5), entire active part lowers from crane height into tank
+  const activeCraneLift = (st >= 4 && st < 5)
+    ? (1 - easeOutCubic(st - 4)) * (dropH * 0.92)
+    : 0;
+  const finalDrop = (1 - easeOutCubic(st - 5)) * (dropH * 0.65);
+  const radSlide = (1 - easeOutCubic(st - 5)) * (s * 0.65);
+
+  // Apply combined Assembly Stage + Exploded View positions (at Stage 6 & Explode 0, all are 0,0,0)
+  groups.core.position.set(0, activeCraneLift, 0);
+  groups.lv.position.set(0, activeCraneLift + lvDrop + e * s * 0.08, e * s * 0.18);
+  groups.hv.position.set(0, activeCraneLift + hvDrop + e * s * 0.18, e * s * 0.42);
+  groups.risers.position.set(0, activeCraneLift + riserDrop + e * s * 0.24, e * s * 0.28);
+  groups.cogMarker.position.set(0, activeCraneLift, 0);
+
+  groups.tank.position.set(0, 0, -e * s * 0.35);
+  groups.cover.position.set(0, finalDrop + e * s * 0.55, 0);
+  groups.bushings.position.set(0, finalDrop * 1.2 + e * s * 0.75, 0);
+  groups.radiatorsLeft.position.set(-radSlide - e * s * 0.55, 0, 0);
+  groups.radiatorsRight.position.set(radSlide + e * s * 0.55, 0, 0);
+
+  // Combine checkbox visibility with stage gating
+  const tankVis = showTank && document.getElementById('vis_tank').checked && tankMode !== 'hidden';
+  groups.tank.visible = tankVis;
+  groups.cover.visible = showFinal && tankVis;
+
+  const radVis = showFinal && document.getElementById('vis_radiators').checked;
+  groups.radiatorsLeft.visible = radVis;
+  groups.radiatorsRight.visible = radVis;
+
+  groups.bushings.visible = showFinal && document.getElementById('vis_bushings').checked;
+  groups.hv.visible = showHv && document.getElementById('vis_hv').checked;
+  groups.lv.visible = showLv && document.getElementById('vis_lv').checked;
+  groups.risers.visible = showRisers && (groups.lv.visible || groups.hv.visible);
+  groups.core.visible = document.getElementById('vis_core').checked;
+
+  // Show CoG marker automatically in Stage 4-5 (lead check & crane tanking) or when toggled
+  const cogVis = showCogOverride || (st >= 3.6 && st < 5.3);
+  syncCss2DGroupVisibility(groups.cogMarker, cogVis);
+
+  const coilsVisible = groups.lv.visible || groups.hv.visible;
+  syncCss2DGroupVisibility(groups.coreDims, showDims && groups.core.visible && !coilsVisible);
+  syncCss2DGroupVisibility(groups.windingDims, showDims && coilsVisible);
+  syncCss2DGroupVisibility(groups.leadLabels, (showLeadLabels || (st >= 3.6 && st < 4.5)) && coilsVisible);
 }
 
 // ---------------------------------------------------------------------------
@@ -2806,7 +2995,6 @@ function toggleFocusMode(mode) {
   const windFocusBtn = document.getElementById('windingFocusBtn');
 
   if (focusMode === mode) {
-    // Restore previous layer visibility
     if (savedLayerVisibility) {
       for (const id of layerIds) document.getElementById(id).checked = savedLayerVisibility[id];
     }
@@ -2814,7 +3002,7 @@ function toggleFocusMode(mode) {
     focusMode = null;
     coreFocusBtn.classList.remove('active');
     windFocusBtn.classList.remove('active');
-    applyLayerVisibility();
+    applyAssemblyAndTransforms();
     return;
   }
 
@@ -2838,23 +3026,23 @@ function toggleFocusMode(mode) {
     setLeadLabelsVisibility(true);
     setCameraView('windings');
   }
-  applyLayerVisibility();
+  applyAssemblyAndTransforms();
 }
 
 function setDimsVisibility(visible) {
   showDims = visible;
   document.getElementById('dimsToggleBtn').classList.toggle('active', showDims);
-  applyLayerVisibility();
+  applyAssemblyAndTransforms();
 }
 
 function setLeadLabelsVisibility(visible) {
   showLeadLabels = visible;
   document.getElementById('leadsToggleBtn').classList.toggle('active', showLeadLabels);
-  applyLayerVisibility();
+  applyAssemblyAndTransforms();
 }
 
 // ---------------------------------------------------------------------------
-// THEME, EDGES, EXPLODED VIEW, VISIBILITY & CAMERA PRESETS
+// THEME & CAMERA PRESETS
 // ---------------------------------------------------------------------------
 function applyTheme(dark) {
   isDarkTheme = dark;
@@ -2878,51 +3066,6 @@ function applyTheme(dark) {
   dimLineMat.color.setHex(dark ? 0x38bdf8 : 0x1d4ed8);
   shadowPlane.material.opacity = dark ? 0.38 : 0.22;
   scene.environmentIntensity = dark ? 0.72 : 0.88;
-}
-
-function applyExplode(t) {
-  explodeFactor = t;
-  const s = modelBounds.scaleUnit || 1.5;
-  if (!groups.core) return;
-
-  groups.cover.position.set(0, t * s * 0.55, 0);
-  groups.bushings.position.set(0, t * s * 0.75, 0);
-  groups.radiatorsLeft.position.set(-t * s * 0.55, 0, 0);
-  groups.radiatorsRight.position.set(t * s * 0.55, 0, 0);
-  groups.hv.position.set(0, t * s * 0.18, t * s * 0.42);
-  groups.lv.position.set(0, t * s * 0.08, t * s * 0.18);
-  groups.tank.position.set(0, 0, -t * s * 0.35);
-}
-
-function syncCss2DGroupVisibility(grp, visible) {
-  if (!grp) return;
-  grp.visible = visible;
-  grp.traverse((obj) => {
-    if (obj.isCSS2DObject && obj.element) {
-      obj.element.style.display = visible ? 'block' : 'none';
-    }
-  });
-}
-
-function applyLayerVisibility() {
-  if (!groups.core) return;
-  const tankVis = document.getElementById('vis_tank').checked && tankMode !== 'hidden';
-  groups.tank.visible = tankVis;
-  groups.cover.visible = tankVis;
-
-  const radVis = document.getElementById('vis_radiators').checked;
-  groups.radiatorsLeft.visible = radVis;
-  groups.radiatorsRight.visible = radVis;
-
-  groups.bushings.visible = document.getElementById('vis_bushings').checked;
-  groups.hv.visible = document.getElementById('vis_hv').checked;
-  groups.lv.visible = document.getElementById('vis_lv').checked;
-  groups.core.visible = document.getElementById('vis_core').checked;
-
-  const coilsVisible = groups.lv.visible || groups.hv.visible;
-  syncCss2DGroupVisibility(groups.coreDims, showDims && groups.core.visible && !coilsVisible);
-  syncCss2DGroupVisibility(groups.windingDims, showDims && coilsVisible);
-  syncCss2DGroupVisibility(groups.leadLabels, showLeadLabels && coilsVisible);
 }
 
 function setCameraView(preset) {
@@ -3047,6 +3190,43 @@ document.querySelectorAll('[data-cam]').forEach((btn) => {
   btn.addEventListener('click', () => setCameraView(btn.dataset.cam));
 });
 
+// 6-Stage Shop Assembly Timeline Controls
+const assemblySlider = document.getElementById('assemblySlider');
+const playAssemblyBtn = document.getElementById('playAssemblyBtn');
+
+function setAssemblyStage(val, stopPlayback = true) {
+  if (stopPlayback && isPlayingAssembly) {
+    isPlayingAssembly = false;
+    playAssemblyBtn.textContent = '▶ Play';
+    playAssemblyBtn.classList.remove('active');
+  }
+  assemblyStage = Math.max(1, Math.min(6, Number(val)));
+  assemblySlider.value = String(assemblyStage);
+  applyAssemblyAndTransforms();
+}
+
+assemblySlider.addEventListener('input', () => setAssemblyStage(assemblySlider.value, true));
+
+document.querySelectorAll('.stage-pill').forEach((pill) => {
+  pill.addEventListener('click', () => setAssemblyStage(Number(pill.dataset.stage), true));
+});
+
+playAssemblyBtn.addEventListener('click', () => {
+  if (!isPlayingAssembly) {
+    if (assemblyStage >= 5.98) {
+      assemblyStage = 1.0;
+      assemblySlider.value = '1';
+    }
+    isPlayingAssembly = true;
+    playAssemblyBtn.textContent = '⏸ Pause';
+    playAssemblyBtn.classList.add('active');
+  } else {
+    isPlayingAssembly = false;
+    playAssemblyBtn.textContent = '▶ Play';
+    playAssemblyBtn.classList.remove('active');
+  }
+});
+
 // Bay 1 controls
 document.getElementById('bayCoreBtn').addEventListener('click', () => toggleBayDrawer('core'));
 document.getElementById('closeCoreBayBtn').addEventListener('click', () => openBayDrawer(null));
@@ -3070,6 +3250,12 @@ document.getElementById('exportWindingCsvBtn').addEventListener('click', exportW
 document.getElementById('dimsToggleBtn').addEventListener('click', () => setDimsVisibility(!showDims));
 document.getElementById('leadsToggleBtn').addEventListener('click', () => setLeadLabelsVisibility(!showLeadLabels));
 
+document.getElementById('cogToggleBtn').addEventListener('click', (e) => {
+  showCogOverride = !showCogOverride;
+  e.currentTarget.classList.toggle('active', showCogOverride);
+  applyAssemblyAndTransforms();
+});
+
 document.getElementById('edgesToggleBtn').addEventListener('click', (e) => {
   showCadEdges = !showCadEdges;
   e.currentTarget.classList.toggle('active', showCadEdges);
@@ -3083,7 +3269,8 @@ const explodeVal = document.getElementById('explodeVal');
 explodeSlider.addEventListener('input', () => {
   const pct = Number(explodeSlider.value);
   explodeVal.textContent = `${pct}%`;
-  applyExplode(pct / 100);
+  explodeFactor = pct / 100;
+  applyAssemblyAndTransforms();
 });
 
 ['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_core'].forEach((id) => {
@@ -3092,7 +3279,7 @@ explodeSlider.addEventListener('input', () => {
     focusMode = null;
     document.getElementById('coreFocusBtn').classList.remove('active');
     document.getElementById('windingFocusBtn').classList.remove('active');
-    applyLayerVisibility();
+    applyAssemblyAndTransforms();
   });
 });
 
@@ -3148,6 +3335,19 @@ const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (isPlayingAssembly) {
+    assemblyStage += dt * 0.72;
+    if (assemblyStage >= 6.0) {
+      assemblyStage = 6.0;
+      isPlayingAssembly = false;
+      playAssemblyBtn.textContent = '▶ Play';
+      playAssemblyBtn.classList.remove('active');
+    }
+    assemblySlider.value = String(assemblyStage);
+    applyAssemblyAndTransforms();
+  }
+
   for (const rotor of fanBlades) {
     rotor.rotation.x += dt * 7.5;
   }
