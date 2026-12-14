@@ -35,7 +35,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
-
+from dxf_export import build_transformer_dxf
 from pdf_report import BRAND_TITLE, build_design_sheet_pdf
 
 warnings.filterwarnings("ignore")

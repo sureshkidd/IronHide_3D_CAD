@@ -134,7 +134,7 @@
 
     /* Shared Manufacturing Bay Drawer */
     .bay-drawer {
-      position: absolute; top: 52px; right: 12px; width: 430px; max-width: calc(100vw - 24px);
+      position: absolute; top: 52px; right: 12px; width: 445px; max-width: calc(100vw - 24px);
       max-height: calc(100% - 115px); display: none; flex-direction: column;
       background: var(--panel-bg); backdrop-filter: blur(10px); border: 1px solid var(--panel-border);
       border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); z-index: 12; overflow: hidden;
@@ -184,6 +184,14 @@
     .bay-table tbody tr:hover { background: var(--row-hover); }
     .bay-table tbody tr.selected { background: var(--row-active); color: var(--accent); font-weight: 800; }
 
+    .status-pill { display: inline-block; padding: 1.5px 6px; border-radius: 999px; font-size: .63rem; font-weight: 800; letter-spacing: .3px; }
+    .status-pass  { background: rgba(22, 163, 74, 0.18); color: #15803d; border: 1px solid rgba(22, 163, 74, 0.45); }
+    .status-warn  { background: rgba(217, 119, 6, 0.18); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.45); }
+    .status-clash { background: rgba(220, 38, 38, 0.18); color: #b91c1c; border: 1px solid rgba(220, 38, 38, 0.45); }
+    body.dark-theme .status-pass  { color: #4ade80; }
+    body.dark-theme .status-warn  { color: #fbbf24; }
+    body.dark-theme .status-clash { color: #f87171; }
+
     .phase-dot {
       display: inline-block; width: 9px; height: 9px; border-radius: 50%;
       margin-right: 5px; vertical-align: middle; border: 1px solid rgba(255, 255, 255, 0.5);
@@ -199,6 +207,12 @@
       color: #fff; font-size: .71rem; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
     .csv-btn:hover { background: #15803d; }
+    .dxf-btn {
+      padding: .3rem .68rem; border-radius: 6px; border: none; background: #2563eb;
+      color: #fff; font-size: .71rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .dxf-btn:hover { background: #1d4ed8; }
+    .dxf-btn:disabled { opacity: .6; cursor: not-allowed; }
 
     /* Layer Toggles & Specification HUD */
     .layers-bar {
@@ -211,7 +225,7 @@
     #hud {
       position: absolute; bottom: 10px; left: 12px; background: var(--panel-bg); backdrop-filter: blur(8px);
       border: 1px solid var(--panel-border); border-radius: 9px; padding: .5rem .72rem;
-      min-width: 235px; max-width: 330px; font-size: .7rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); z-index: 10; pointer-events: none;
+      min-width: 235px; max-width: 335px; font-size: .7rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); z-index: 10; pointer-events: none;
     }
     .hud-title { font-weight: 800; color: var(--accent); font-size: .77rem; margin-bottom: .24rem; display: flex; justify-content: space-between; gap: .5rem; }
     .hud-grid { display: grid; grid-template-columns: auto 1fr; gap: .14rem .6rem; }
@@ -346,12 +360,14 @@
         <span class="ctrl-label">Bays</span>
         <button class="tbtn bay-btn" id="bayCoreBtn" title="Bay 1: Core Cutting & Stacking Cut-List">⚙️ Bay 1: Core</button>
         <button class="tbtn bay-btn" id="bayWindingBtn" title="Bay 2: Coil Winding Former & Lead-Phasing">🌀 Bay 2: Windings</button>
+        <button class="tbtn bay-btn" id="bayTankBtn" title="Bay 3: Tank Fabrication, 3D Clearance Audit & AutoCAD DXF">🛡️ Bay 3: Tank &amp; DXF</button>
       </div>
 
       <div class="ctrl-group">
         <button class="tbtn" id="assemblyToggleBtn" title="Open / Close 6-Stage Shop Assembly Timeline">🎬 6-Stage</button>
         <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn" id="leadsToggleBtn" title="Toggle Phase & Tap Lead clocking badges">🏷️ Leads</button>
+        <button class="tbtn" id="cogToggleBtn" title="Toggle Active-Part Center of Gravity crane marker">🎯 CoG</button>
         <button class="tbtn active" id="edgesToggleBtn" title="Toggle SolidWorks CAD edge outlines">Edges</button>
         <button class="tbtn" id="themeToggleBtn" title="Switch Light / Dark studio backdrop">🌙 Dark</button>
         <button class="tbtn" id="snapshotBtn" title="Download high-res PNG render">📷 PNG</button>
@@ -392,7 +408,7 @@
             <option value="11">11 Steps</option>
           </select>
           <button type="button" class="tbtn" id="coreFocusBtn">Core Focus</button>
-          <button type="button" class="tbtn" id="closeCoreBayBtn">✕</button>
+          <button type="button" class="tbtn" data-close-bay>✕</button>
         </div>
       </div>
       <div class="bay-kpis" id="coreBayKpis"></div>
@@ -423,7 +439,7 @@
         <h2>🌀 Bay 2 · Winding &amp; Lead-Phasing</h2>
         <div class="bay-controls">
           <button type="button" class="tbtn" id="windingFocusBtn">Winding Focus</button>
-          <button type="button" class="tbtn" id="closeWindingBayBtn">✕</button>
+          <button type="button" class="tbtn" data-close-bay>✕</button>
         </div>
       </div>
       <div class="bay-kpis" id="windingBayKpis"></div>
@@ -456,6 +472,46 @@
       <div class="bay-footer">
         <span>IEC Colors: R (U) · Y (V) · B (W) · Click row to highlight</span>
         <button type="button" class="csv-btn" id="exportWindingCsvBtn">⬇ Export Winding Card (.CSV)</button>
+      </div>
+    </section>
+
+    <!-- BAY 3: TANK FABRICATION, 3D CLEARANCE & AUTOCAD DXF -->
+    <section id="tankBayDrawer" class="bay-drawer" aria-label="Tank Fabrication and Clearance Bay">
+      <div class="bay-header">
+        <h2>🛡️ Bay 3 · Tank Fabrication &amp; Clearances</h2>
+        <div class="bay-controls">
+          <button type="button" class="tbtn active" id="zonesToggleBtn">3D Zones</button>
+          <button type="button" class="tbtn" data-close-bay>✕</button>
+        </div>
+      </div>
+      <div class="bay-kpis" id="tankBayKpis"></div>
+      <div id="clearanceInspector" class="bay-inspector">
+        <span id="clearanceInspectorText">Click any clearance check or 3D zone to inspect</span>
+        <button type="button" class="tbtn" id="clearZoneBtn">Clear</button>
+      </div>
+      <div class="bay-scroll">
+        <div class="bay-subhead">3D Electrical &amp; Mechanical Clearance Audit (BIL-Scaled)</div>
+        <table class="bay-table">
+          <thead>
+            <tr>
+              <th>Clearance Check</th><th>Actual<br>(mm)</th><th>Min Req<br>(mm)</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="clearanceAuditBody"></tbody>
+        </table>
+        <div class="bay-subhead">MS Tank Sheet-Metal CNC Cut-List</div>
+        <table class="bay-table">
+          <thead>
+            <tr>
+              <th>Plate / Part</th><th>Qty</th><th>Size L×W×T (mm)</th><th>Mass<br>(kg)</th>
+            </tr>
+          </thead>
+          <tbody id="tankPlateBody"></tbody>
+        </table>
+      </div>
+      <div class="bay-footer">
+        <button type="button" class="csv-btn" id="exportTankCsvBtn">⬇ Tank BOM (.CSV)</button>
+        <button type="button" class="dxf-btn" id="exportDxfBtn">📐 AutoCAD GA (.DXF)</button>
       </div>
     </section>
 
@@ -515,6 +571,8 @@ const CRGO_SHEET_THICKNESS_MM = { 'ZDKH': 0.23, 'Hi-B': 0.23, 'M4': 0.27, 'NL-M4
 const CRGO_DENSITY_KG_PER_MM3 = 7650 / 1e9;
 const CU_DENSITY_KG_PER_MM3 = 8960 / 1e9;
 const AL_DENSITY_KG_PER_MM3 = 2700 / 1e9;
+const MS_STEEL_DENSITY_KG_PER_MM3 = 7850 / 1e9;
+const OIL_DENSITY_KG_PER_LITRE = 0.86;
 
 const PHASE_SPECS = [
   { id: 'U', label: 'Phase U (R)', hvLead: '1U', lvLead: '2u', colorHex: 0xdc2626, cssColor: '#dc2626' },
@@ -531,12 +589,17 @@ let autoCloseTimer = null;
 let showCadEdges = true;
 let showDims = false;
 let showLeadLabels = false;
+let showCogOverride = false;
+let showClearanceZones = true;
 let isDarkTheme = false;
 let coreStepOverride = 'auto';
+let activeBayName = null;
 let selectedPacketIdx = -1;
 let selectedWindingFilter = null;
+let selectedClearanceIdx = -1;
 let currentCoreCutPlan = null;
 let currentWindingPlan = null;
+let currentTankPlan = null;
 let focusMode = null;
 let savedLayerVisibility = null;
 
@@ -619,6 +682,7 @@ let fanBlades = [];
 let cadEdgeLines = [];
 let corePacketMeshes = [];
 let windingSelectableMeshes = [];
+let clearanceZoneMeshes = [];
 let activeSceneMats = null;
 let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0, tankH: 2.0 };
 
@@ -810,7 +874,10 @@ function createMiteredYokeGeometry(limbPitch, w, depthZ, isTop) {
 
 function selectCorePacket(idx) {
   selectedPacketIdx = idx;
-  if (idx >= 0) clearWindingSelection(false);
+  if (idx >= 0) {
+    clearWindingSelection(false);
+    clearClearanceVisuals();
+  }
   if (activeSceneMats) {
     corePacketMeshes.forEach((meshes, k) => {
       const mat = k === idx ? activeSceneMats.coreHighlight : activeSceneMats.coreSteel;
@@ -989,6 +1056,7 @@ function applyWindingSelection() {
 function clearWindingSelection(refresh = true) { selectedWindingFilter = null; if (refresh) applyWindingSelection(); }
 function selectWindingFilter(kind, value) {
   selectCorePacket(-1);
+  clearClearanceVisuals();
   selectedWindingFilter = (selectedWindingFilter && selectedWindingFilter.kind === kind && selectedWindingFilter.value === value) ? null : { kind, value };
   applyWindingSelection();
 }
@@ -1037,11 +1105,258 @@ function exportWindingCardCsv() {
   downloadCsv(lines, `Optimus_Prime_Winding_Card_${Math.round(p.ratingKva)}kVA_${p.workOrder}.csv`);
 }
 
-function downloadCsv(rows, filename) {
-  const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+// ---------------------------------------------------------------------------
+// BAY 3: TANK FABRICATION, 3D CLEARANCE / CLASH DETECTION & DXF EXPORT
+// ---------------------------------------------------------------------------
+function computeTankAndClearancePlan(spec, geom) {
+  const rating = Math.max(25, Number(spec.rating) || 1000);
+  const bil = Math.max(60, Number(spec.bil) || 95);
+  const hvKv = Math.max(3.3, (Number(spec.hvVolt) || 11000) / 1000);
+  const lvKv = Math.max(0.24, (Number(spec.lvVolt) || 433) / 1000);
+  const coreWidthMm = Math.max(80, Number(spec.coreWidth) || 220);
+
+  const tankW = Math.round(geom.tankW * 1000);
+  const tankD = Math.round(geom.tankD * 1000);
+  const tankH = Math.round(geom.tankH * 1000);
+  const plateThk = rating < 500 ? 6 : (rating < 2500 ? 8 : (rating < 15000 ? 10 : 12));
+  const coverThk = Math.round(plateThk * 1.5);
+  const flangeOver = Math.round(plateThk * 4.0);
+  const coverW = tankW + flangeOver * 2;
+  const coverD = tankD + flangeOver * 2;
+  const railGaugeMm = Math.round(geom.skidGauge * 1000);
+  const wheelDiaMm = Math.round(geom.wheelR * 2000);
+
+  const plates = [
+    { part: '1. Bottom Base Plate', qty: 1, sizeStr: `${tankW} × ${tankD} × ${plateThk + 2}`, massKg: Math.round(tankW * tankD * (plateThk + 2) * MS_STEEL_DENSITY_KG_PER_MM3), notes: 'Weld to base skid channels' },
+    { part: '2. Front & Back Tank Walls', qty: 2, sizeStr: `${tankW} × ${tankH} × ${plateThk}`, massKg: Math.round(2 * tankW * tankH * plateThk * MS_STEEL_DENSITY_KG_PER_MM3), notes: 'Drain/filter valve bosses on front' },
+    { part: '3. Left & Right Side Walls', qty: 2, sizeStr: `${tankD} × ${tankH} × ${plateThk}`, massKg: Math.round(2 * tankD * tankH * plateThk * MS_STEEL_DENSITY_KG_PER_MM3), notes: `${geom.banksPerSide}×2 Radiator header cutouts` },
+    { part: '4. Top Cover Flange Plate', qty: 1, sizeStr: `${coverW} × ${coverD} × ${coverThk}`, massKg: Math.round(coverW * coverD * coverThk * MS_STEEL_DENSITY_KG_PER_MM3), notes: `${geom.boltCount}× perimeter bolts + HV/LV turrets` },
+    { part: '5. Vertical Stiffener Ribs', qty: 7, sizeStr: `${Math.round(tankH * 0.86)} × ${Math.round(coreWidthMm * 0.09)} × ${plateThk}`, massKg: Math.round(7 * (tankH * 0.86) * (coreWidthMm * 0.09) * plateThk * MS_STEEL_DENSITY_KG_PER_MM3), notes: '5 back + 2 front corner stiffeners' },
+    { part: '6. Base Skid & Bogie Channels', qty: 2, sizeStr: `${Math.round(tankW * 1.04)} × ${Math.round(coreWidthMm * 0.24)} × ${plateThk + 2}`, massKg: Math.round(2 * (tankW * 1.04) * (coreWidthMm * 0.24) * (plateThk + 2) * MS_STEEL_DENSITY_KG_PER_MM3), notes: `Rail gauge ${railGaugeMm} mm · Ø${wheelDiaMm} mm rollers` },
+  ];
+
+  const totalTankSteelKg = plates.reduce((acc, p) => acc + p.massKg, 0);
+  const grossTankLitres = (tankW * tankD * tankH) / 1e6;
+  const activePartLitres = ((currentCoreCutPlan?.totalCoreMassKg || 500) / 7.65) + ((currentWindingPlan?.totalConductorMassKg || 300) / 8.5);
+  const netOilLitres = Math.max(80, Math.round((grossTankLitres - activePartLitres) * 1.08));
+  const oilMassKg = Math.round(netOilLitres * OIL_DENSITY_KG_PER_LITRE);
+
+  const hvToWallActual = Math.round((geom.tankD * 0.5 - geom.hvOuterR) * 1000);
+  const hvToWallReq = Math.max(25, Math.round(bil * 0.14 + 15));
+  const phaseGapActual = Math.round(geom.phaseGap * 1000);
+  const phaseGapReq = Math.max(20, Math.round(bil * 0.11 + 12));
+  const coverHeadroomActual = Math.round((geom.coverY - (geom.topYokeY + geom.yokeH * 0.18)) * 1000);
+  const coverHeadroomReq = Math.max(40, Math.round(coreWidthMm * 0.24));
+  const lvRiserActual = Math.round((geom.tankD * 0.5 - geom.lvZ) * 1000);
+  const lvRiserReq = Math.max(25, Math.round(lvKv * 2.5 + 22));
+  const ehvFanBonusMm = hvKv >= 110 ? Math.round(2 * geom.hvHeight * 1000 * Math.sin(0.10)) : 0;
+  const turretPitchActual = Math.round(geom.limbSpacing * 0.9 * 1000 + ehvFanBonusMm);
+  const turretPitchReq = Math.max(150, Math.round(bil * 0.85 + 90));
+
+  const frontRadEdgeZ = -geom.tankD * 0.38 + (geom.banksPerSide - 0.5) * (geom.radZoneSpan / geom.banksPerSide) + geom.radSpan * 0.38;
+  const marshallingEdgeZ = geom.tankD * 0.34 - geom.boxW * 0.5;
+  const radToBoxActual = Math.max(15, Math.round((marshallingEdgeZ - frontRadEdgeZ) * 1000));
+  const radToBoxReq = Math.max(45, Math.round(coreWidthMm * 0.14));
+
+  const classify = (actual, req) => (actual < req ? 'CLASH' : (actual < req * 1.18 ? 'WARN' : 'PASS'));
+
+  const checks = [
+    {
+      id: 'hv_wall', name: 'HV Coil OD → Tank Wall', actualMm: hvToWallActual, reqMm: hvToWallReq,
+      status: classify(hvToWallActual, hvToWallReq), isInternal: true,
+      boxCenter: new THREE.Vector3(0, geom.limbCenterY, (geom.hvOuterR + geom.tankD * 0.5) * 0.5),
+      boxSize: new THREE.Vector3(geom.limbSpacing * 2 + geom.hvOuterR * 2, geom.windingH, Math.max(0.02, geom.tankD * 0.5 - geom.hvOuterR)),
+    },
+    {
+      id: 'phase_gap', name: 'HV Phase-to-Phase Oil Gap', actualMm: phaseGapActual, reqMm: phaseGapReq,
+      status: classify(phaseGapActual, phaseGapReq), isInternal: true,
+      boxCenter: new THREE.Vector3(geom.limbSpacing * 0.5, geom.limbCenterY, 0),
+      boxSize: new THREE.Vector3(Math.max(0.02, geom.phaseGap), geom.windingH, geom.hvOuterR * 1.8),
+    },
+    {
+      id: 'cover_headroom', name: 'Top Yoke Clamp → Cover', actualMm: coverHeadroomActual, reqMm: coverHeadroomReq,
+      status: classify(coverHeadroomActual, coverHeadroomReq), isInternal: true,
+      boxCenter: new THREE.Vector3(0, (geom.coverY + geom.topYokeY + geom.yokeH * 0.18) * 0.5, 0),
+      boxSize: new THREE.Vector3(geom.tankW * 0.92, Math.max(0.02, geom.coverY - (geom.topYokeY + geom.yokeH * 0.18)), geom.tankD * 0.85),
+    },
+    {
+      id: 'lv_riser', name: 'LV Copper Riser → Front Wall', actualMm: lvRiserActual, reqMm: lvRiserReq,
+      status: classify(lvRiserActual, lvRiserReq), isInternal: true,
+      boxCenter: new THREE.Vector3(0, (geom.jogY + geom.coverY) * 0.5, (geom.lvZ + geom.tankD * 0.5) * 0.5),
+      boxSize: new THREE.Vector3(geom.limbSpacing * 1.5, Math.max(0.04, geom.coverY - geom.jogY), Math.max(0.02, geom.tankD * 0.5 - geom.lvZ)),
+    },
+    {
+      id: 'bushing_pitch', name: hvKv >= 110 ? 'HV EHV Tip Air Strike' : 'HV Bushing Turret Pitch', actualMm: turretPitchActual, reqMm: turretPitchReq,
+      status: classify(turretPitchActual, turretPitchReq), isInternal: false,
+      boxCenter: new THREE.Vector3(geom.limbSpacing * 0.45, geom.bushTopY + geom.hvHeight * 0.55, geom.hvZ),
+      boxSize: new THREE.Vector3(Math.max(0.05, geom.limbSpacing * 0.9), geom.hvHeight * 0.85, geom.hvRadius * 4),
+    },
+    {
+      id: 'rad_box', name: 'Radiator Bank → Control Box', actualMm: radToBoxActual, reqMm: radToBoxReq,
+      status: classify(radToBoxActual, radToBoxReq), isInternal: false,
+      boxCenter: new THREE.Vector3(geom.tankW * 0.5 + geom.boxD * 0.5, geom.tankBaseY + geom.tankH * 0.36, (frontRadEdgeZ + marshallingEdgeZ) * 0.5),
+      boxSize: new THREE.Vector3(geom.boxD * 1.4, geom.tankH * 0.35, Math.max(0.03, Math.abs(marshallingEdgeZ - frontRadEdgeZ))),
+    },
+  ];
+
+  return {
+    workOrder: spec.workOrder || 'DRAFT', ratingKva: rating,
+    tankW, tankD, tankH, coverW, coverD, plateThk, railGaugeMm, wheelDiaMm,
+    totalTankSteelKg, netOilLitres, oilMassKg,
+    passCount: checks.filter(c => c.status === 'PASS').length,
+    clashCount: checks.filter(c => c.status === 'CLASH').length,
+    totalChecks: checks.length, checks, plates,
+  };
+}
+
+function clearClearanceVisuals() {
+  selectedClearanceIdx = -1;
+  clearanceZoneMeshes.forEach((entry) => {
+    if (entry.mesh && entry.mesh.material) entry.mesh.material.opacity = 0.16;
+    if (entry.wire && entry.wire.material) entry.wire.material.opacity = 0.65;
+  });
+  document.querySelectorAll('#clearanceAuditBody tr').forEach((tr) => tr.classList.remove('selected'));
+  const insp = document.getElementById('clearanceInspector');
+  if (insp) insp.classList.remove('visible');
+}
+
+function selectClearanceZone(idx) {
+  selectedClearanceIdx = idx;
+  if (idx >= 0) {
+    selectCorePacket(-1);
+    clearWindingSelection(false);
+  }
+  clearanceZoneMeshes.forEach((entry, k) => {
+    const isSel = k === idx;
+    if (entry.mesh && entry.mesh.material) entry.mesh.material.opacity = isSel ? 0.48 : 0.16;
+    if (entry.wire && entry.wire.material) entry.wire.material.opacity = isSel ? 1.0 : 0.65;
+  });
+  document.querySelectorAll('#clearanceAuditBody tr').forEach((tr) => tr.classList.toggle('selected', Number(tr.dataset.idx) === idx));
+  const insp = document.getElementById('clearanceInspector'), txt = document.getElementById('clearanceInspectorText');
+  if (idx >= 0 && currentTankPlan && currentTankPlan.checks[idx]) {
+    const c = currentTankPlan.checks[idx];
+    const margin = c.actualMm - c.reqMm;
+    txt.textContent = `${c.name}: Actual ${c.actualMm} mm vs Min ${c.reqMm} mm (${margin >= 0 ? '+' : ''}${margin} mm margin · ${c.status})`;
+    insp.classList.add('visible');
+    if (c.isInternal && tankMode === 'solid') {
+      tankMode = 'xray';
+      document.querySelectorAll('[data-tank]').forEach(b => b.classList.toggle('active', b.dataset.tank === 'xray'));
+      buildTransformer(activeSpec, false);
+    }
+  } else {
+    insp.classList.remove('visible');
+  }
+}
+
+function renderTankBayUI(plan) {
+  const auditLabel = plan.clashCount > 0 ? `${plan.clashCount} CLASH` : `${plan.passCount}/${plan.totalChecks} PASS`;
+  document.getElementById('tankBayKpis').innerHTML = `
+    <div class="kpi-box"><div class="kpi-k">Tank L×W×H</div><div class="kpi-v">${plan.tankW}×${plan.tankD}×${plan.tankH}</div></div>
+    <div class="kpi-box"><div class="kpi-k">MS Tank Mass</div><div class="kpi-v">${plan.totalTankSteelKg.toLocaleString('en-IN')} kg</div></div>
+    <div class="kpi-box"><div class="kpi-k">Oil Fill</div><div class="kpi-v">${plan.netOilLitres.toLocaleString('en-IN')} L (${plan.oilMassKg} kg)</div></div>
+    <div class="kpi-box"><div class="kpi-k">Clearance Audit</div><div class="kpi-v">${auditLabel}</div></div>
+  `;
+  document.getElementById('clearanceAuditBody').innerHTML = plan.checks.map((c, idx) => {
+    const cls = c.status === 'PASS' ? 'status-pass' : (c.status === 'WARN' ? 'status-warn' : 'status-clash');
+    return `
+      <tr data-idx="${idx}" class="${idx === selectedClearanceIdx ? 'selected' : ''}">
+        <td>${c.name}</td><td>${c.actualMm}</td><td>${c.reqMm}</td>
+        <td><span class="status-pill ${cls}">${c.status}</span></td>
+      </tr>
+    `;
+  }).join('');
+  document.querySelectorAll('#clearanceAuditBody tr').forEach((tr) => {
+    tr.addEventListener('click', () => {
+      const idx = Number(tr.dataset.idx);
+      selectClearanceZone(selectedClearanceIdx === idx ? -1 : idx);
+    });
+  });
+  document.getElementById('tankPlateBody').innerHTML = plan.plates.map((p) => `
+    <tr>
+      <td>${p.part}</td><td>${p.qty}</td><td>${p.sizeStr}</td><td>${p.massKg.toLocaleString('en-IN')}</td>
+    </tr>
+  `).join('');
+  selectClearanceZone(selectedClearanceIdx >= plan.checks.length ? -1 : selectedClearanceIdx);
+}
+
+function exportTankBomCsv() {
+  if (!currentTankPlan) return;
+  const p = currentTankPlan;
+  const lines = [
+    ['Optimus Prime v4.4 - MS Tank Fabrication Cut-List & Clearance Audit'],
+    ['Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva, 'Tank Inner (mm)', `${p.tankW}x${p.tankD}x${p.tankH}`],
+    ['Base Plate Thk (mm)', p.plateThk, 'Rail Gauge (mm)', p.railGaugeMm, 'Roller Wheel Dia (mm)', p.wheelDiaMm],
+    ['Total MS Tank Mass (kg)', p.totalTankSteelKg, 'Net Oil Volume (L)', p.netOilLitres, 'Oil Mass (kg)', p.oilMassKg],
+    [],
+    ['CLEARANCE & CLASH AUDIT'],
+    ['Check_Item', 'Actual_mm', 'Min_Required_mm', 'Margin_mm', 'Status'],
+  ];
+  for (const c of p.checks) lines.push([`"${c.name}"`, c.actualMm, c.reqMm, c.actualMm - c.reqMm, c.status]);
+  lines.push([]);
+  lines.push(['MS SHEET-METAL CNC CUT-LIST']);
+  lines.push(['Part_Name', 'Qty', 'Dimensions_LxWxT_mm', 'Mass_kg', 'Fabrication_Notes']);
+  for (const pl of p.plates) lines.push([`"${pl.part}"`, pl.qty, pl.sizeStr, pl.massKg, `"${pl.notes}"`]);
+  downloadCsv(lines, `Optimus_Prime_Tank_Fabrication_${Math.round(p.ratingKva)}kVA_${p.workOrder}.csv`);
+}
+
+function buildFallbackClientDxf(spec, tPlan) {
+  const w = tPlan.tankW, d = tPlan.tankD, h = tPlan.tankH, cw = tPlan.coverW, cd = tPlan.coverD;
+  const entities = [];
+  const rect = (x, y, rw, rh, layer) => {
+    const pts = [[x, y], [x + rw, y], [x + rw, y + rh], [x, y + rh], [x, y]];
+    for (let i = 0; i < 4; i++) {
+      entities.push(`0\nLINE\n8\n${layer}\n10\n${pts[i][0].toFixed(1)}\n20\n${pts[i][1].toFixed(1)}\n30\n0.0\n11\n${pts[i + 1][0].toFixed(1)}\n21\n${pts[i + 1][1].toFixed(1)}\n31\n0.0`);
+    }
+  };
+  const circle = (cx, cy, r, layer) => {
+    entities.push(`0\nCIRCLE\n8\n${layer}\n10\n${cx.toFixed(1)}\n20\n${cy.toFixed(1)}\n30\n0.0\n40\n${r.toFixed(1)}`);
+  };
+  rect(-w * 0.5, 0, w, h, 'OUTLINE');
+  rect(-cw * 0.5, h, cw, Math.round(tPlan.plateThk * 1.5), 'OUTLINE');
+  const sx = w + 600;
+  rect(sx - d * 0.5, 0, d, h, 'OUTLINE');
+  const py = -(cd * 0.5 + 500);
+  rect(-cw * 0.5, py - cd * 0.5, cw, cd, 'OUTLINE');
+  for (const lx of [-w * 0.28, 0, w * 0.28]) {
+    circle(lx, py + d * 0.22, Math.max(35, w * 0.03), 'BUSHINGS');
+    circle(lx, py - d * 0.24, Math.max(26, w * 0.022), 'BUSHINGS');
+  }
+  return `0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n${entities.join('\n')}\n0\nENDSEC\n0\nEOF\n`;
+}
+
+async function exportAutoCadDxf() {
+  if (!currentTankPlan) return;
+  const btn = document.getElementById('exportDxfBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Generating DXF…';
+  const filename = `Optimus_Prime_Tank_GA_${Math.round(currentTankPlan.ratingKva)}kVA_${currentTankPlan.workOrder}.dxf`;
+
+  try {
+    const res = await fetch('/export-dxf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(activeSpec),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    triggerBlobDownload(await res.blob(), filename);
+  } catch (_) {
+    const dxfText = buildFallbackClientDxf(activeSpec, currentTankPlan);
+    triggerBlobDownload(new Blob([dxfText], { type: 'application/dxf' }), filename);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+}
+
+function triggerBlobDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+function downloadCsv(rows, filename) {
+  triggerBlobDownload(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' }), filename);
 }
 
 // ---------------------------------------------------------------------------
@@ -1115,11 +1430,11 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
 }
 
 // ---------------------------------------------------------------------------
-// PARAMETRIC 3D TRANSFORMER BUILDER (ZERO-OVERLAP GEOMETRY)
+// PARAMETRIC 3D TRANSFORMER BUILDER (BAYS 1, 2 & 3 + ZERO-OVERLAP GEOMETRY)
 // ---------------------------------------------------------------------------
 function buildTransformer(spec, reframeCamera = false) {
   disposeGroup(rootGroup);
-  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = [];
+  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = [];
 
   const mats = makeMaterials(spec.conductor);
   activeSceneMats = mats;
@@ -1166,6 +1481,7 @@ function buildTransformer(spec, reframeCamera = false) {
     tank: new THREE.Group(), cover: new THREE.Group(), radiatorsLeft: new THREE.Group(),
     radiatorsRight: new THREE.Group(), bushings: new THREE.Group(), coreDims: new THREE.Group(),
     windingDims: new THREE.Group(), leadLabels: new THREE.Group(), cogMarker: new THREE.Group(),
+    clearanceZones: new THREE.Group(),
   };
   Object.values(groups).forEach(g => rootGroup.add(g));
 
@@ -1242,6 +1558,7 @@ function buildTransformer(spec, reframeCamera = false) {
   const barrierMat = mats.pressboard.clone(); barrierMat.side = THREE.DoubleSide;
 
   const coverY = tankBaseY + tankH, bushTopY = coverY + wallT * 1.4, lvZ = tankD * 0.24, hvZ = -tankD * 0.22;
+  const jogY = topYokeY + yokeH * 0.56;
   const phaseMats = [mats.phaseU, mats.phaseV, mats.phaseW];
 
   for (let i = 0; i < 3; i++) {
@@ -1284,7 +1601,7 @@ function buildTransformer(spec, reframeCamera = false) {
     }
 
     const busW = Math.max(0.016, coreW * 0.085), busT = Math.max(0.006, coreW * 0.028);
-    const coilTopY = limbCenterY + windingH * 0.5, jogY = topYokeY + yokeH * 0.56;
+    const coilTopY = limbCenterY + windingH * 0.5;
     const riserZ = Math.max(lvOuterR * 0.95, coreW * 0.62), targetX = lx * 0.72;
 
     const riserVert = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, jogY - coilTopY, busT), mats.busbar);
@@ -1414,6 +1731,8 @@ function buildTransformer(spec, reframeCamera = false) {
     frontWall.position.set(0, tankBaseY + tankH * 0.5, tankD * 0.5 - wallT * 0.5);
   }
 
+  const boxW = coreW * 0.44, boxH = tankH * 0.32, boxD = coreW * 0.24;
+
   if (tankMode !== 'xray') {
     const ribW = Math.max(0.016, coreW * 0.055), ribD = Math.max(0.024, coreW * 0.09), ribH = tankH * 0.86;
     for (let r = 0; r < 5; r++) {
@@ -1437,7 +1756,6 @@ function buildTransformer(spec, reframeCamera = false) {
     handwheel.position.set(tankW * 0.42, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.16);
     groups.tank.add(handwheel);
 
-    const boxW = coreW * 0.44, boxH = tankH * 0.32, boxD = coreW * 0.24;
     const mBox = addCadMesh(groups.tank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid);
     mBox.position.set(tankW * 0.5 + boxD * 0.45, tankBaseY + tankH * 0.36, tankD * 0.34);
     if (rating >= 2500) {
@@ -1452,18 +1770,19 @@ function buildTransformer(spec, reframeCamera = false) {
   const coverPlate = addCadMesh(groups.cover, new THREE.BoxGeometry(coverW, coverT, coverD), tankMode === 'xray' ? mats.tankXray : mats.tankSolid, { ...edgeOpt, castShadow: tankMode !== 'xray' });
   coverPlate.position.set(0, coverY + coverT * 0.5, 0);
 
+  const boltPositions = [];
+  const bxEdge = coverW * 0.5 - flangeOverhang * 0.45, bzEdge = coverD * 0.5 - flangeOverhang * 0.45;
+  const nColsX = Math.max(8, Math.round(coverW / (coreW * 0.38))), nColsZ = Math.max(5, Math.round(coverD / (coreW * 0.38)));
+  for (let i = 0; i < nColsX; i++) {
+    const x = -bxEdge + (i / (nColsX - 1)) * (bxEdge * 2);
+    boltPositions.push([x, -bzEdge], [x, bzEdge]);
+  }
+  for (let j = 1; j < nColsZ - 1; j++) {
+    const z = -bzEdge + (j / (nColsZ - 1)) * (bzEdge * 2);
+    boltPositions.push([-bxEdge, z], [bxEdge, z]);
+  }
+
   if (tankMode !== 'xray') {
-    const boltPositions = [];
-    const bxEdge = coverW * 0.5 - flangeOverhang * 0.45, bzEdge = coverD * 0.5 - flangeOverhang * 0.45;
-    const nColsX = Math.max(8, Math.round(coverW / (coreW * 0.38))), nColsZ = Math.max(5, Math.round(coverD / (coreW * 0.38)));
-    for (let i = 0; i < nColsX; i++) {
-      const x = -bxEdge + (i / (nColsX - 1)) * (bxEdge * 2);
-      boltPositions.push([x, -bzEdge], [x, bzEdge]);
-    }
-    for (let j = 1; j < nColsZ - 1; j++) {
-      const z = -bzEdge + (j / (nColsZ - 1)) * (bzEdge * 2);
-      boltPositions.push([-bxEdge, z], [bxEdge, z]);
-    }
     const boltR = Math.max(0.007, coreW * 0.024), boltH = Math.max(0.008, coverT * 0.65);
     const boltInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(boltR, boltR, boltH, 6), mats.boltSteel, boltPositions.length);
     const dummy = new THREE.Object3D();
@@ -1586,6 +1905,62 @@ function buildTransformer(spec, reframeCamera = false) {
   const breather = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR * 0.18, consR * 0.18, consR * 0.8, 16), mats.breatherBlue, { threshold: 35 });
   breather.position.set(consX - consR * 0.5, consY - consR * 1.45, consZ + consL * 0.42);
 
+  // 8. Bay 3: Tank Fabrication Plan & 3D Clearance Bounding Zones
+  currentTankPlan = computeTankAndClearancePlan(spec, {
+    tankW, tankD, tankH,
+    skidGauge: tankD * 0.72,
+    wheelR,
+    banksPerSide,
+    boltCount: boltPositions.length,
+    hvOuterR,
+    phaseGap,
+    limbSpacing,
+    limbCenterY,
+    windingH,
+    coverY,
+    topYokeY,
+    yokeH,
+    jogY,
+    lvZ,
+    hvZ,
+    bushTopY,
+    hvHeight,
+    hvRadius,
+    radZoneSpan,
+    radSpan,
+    boxW,
+    boxD,
+    tankBaseY,
+  });
+
+  const statusColors = { PASS: 0x16a34a, WARN: 0xf59e0b, CLASH: 0xdc2626 };
+  currentTankPlan.checks.forEach((chk, idx) => {
+    const colHex = statusColors[chk.status] || 0x16a34a;
+    const zGeo = new THREE.BoxGeometry(chk.boxSize.x, chk.boxSize.y, chk.boxSize.z);
+    const zMat = new THREE.MeshBasicMaterial({
+      color: colHex,
+      transparent: true,
+      opacity: idx === selectedClearanceIdx ? 0.48 : 0.16,
+      depthWrite: false,
+    });
+    const zMesh = new THREE.Mesh(zGeo, zMat);
+    zMesh.position.copy(chk.boxCenter);
+    zMesh.userData.pickTarget = { bay: 'tank', checkIndex: idx };
+
+    const wMat = new THREE.LineBasicMaterial({
+      color: colHex,
+      transparent: true,
+      opacity: idx === selectedClearanceIdx ? 1.0 : 0.65,
+    });
+    const zWire = new THREE.LineSegments(new THREE.EdgesGeometry(zGeo), wMat);
+    zMesh.add(zWire);
+
+    groups.clearanceZones.add(zMesh);
+    clearanceZoneMeshes.push({ mesh: zMesh, wire: zWire });
+  });
+
+  renderTankBayUI(currentTankPlan);
+
   // Camera Bounds & Grid Scaling
   const bbox = new THREE.Box3().setFromObject(rootGroup);
   const sphere = new THREE.Sphere(); bbox.getBoundingSphere(sphere);
@@ -1626,15 +2001,14 @@ function toggleAssemblyBar(forceState) {
   const bar = document.getElementById('assemblyBar');
   const btn = document.getElementById('assemblyToggleBtn');
   const next = typeof forceState === 'boolean' ? forceState : !bar.classList.contains('open');
+  if (next) openBayDrawer(null);
   bar.classList.toggle('open', next);
   btn.classList.toggle('active', next);
 }
 
 function scheduleRibbonAutoClose(delayMs = 500) {
   if (autoCloseTimer) clearTimeout(autoCloseTimer);
-  autoCloseTimer = setTimeout(() => {
-    toggleAssemblyBar(false);
-  }, delayMs);
+  autoCloseTimer = setTimeout(() => toggleAssemblyBar(false), delayMs);
 }
 
 function updateAssemblyTimelineUI(st) {
@@ -1686,13 +2060,17 @@ function applyAssemblyAndTransforms() {
   groups.risers.visible = showRisers && (groups.lv.visible || groups.hv.visible);
   groups.core.visible = document.getElementById('vis_core').checked;
 
-  const cogVis = st >= 3.6 && st < 5.3;
+  const cogVis = showCogOverride || (st >= 3.6 && st < 5.3);
   syncCss2DGroupVisibility(groups.cogMarker, cogVis);
 
   const coilsVisible = groups.lv.visible || groups.hv.visible;
   syncCss2DGroupVisibility(groups.coreDims, showDims && groups.core.visible && !coilsVisible);
   syncCss2DGroupVisibility(groups.windingDims, showDims && coilsVisible);
   syncCss2DGroupVisibility(groups.leadLabels, (showLeadLabels || (st >= 3.6 && st < 4.5)) && coilsVisible);
+
+  if (groups.clearanceZones) {
+    groups.clearanceZones.visible = showClearanceZones && activeBayName === 'tank';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1703,7 +2081,6 @@ const pointerDownPos = new THREE.Vector2();
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   pointerDownPos.set(e.clientX, e.clientY);
-  // Auto-close 6-stage ribbon when user interacts with the 3D model so specification details stay unobstructed
   if (!isPlayingAssembly && document.getElementById('assemblyBar').classList.contains('open')) {
     toggleAssemblyBar(false);
   }
@@ -1716,6 +2093,9 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(ndc, camera);
 
   const visibleTargets = [];
+  if (groups.clearanceZones && groups.clearanceZones.visible) {
+    for (const entry of clearanceZoneMeshes) visibleTargets.push(entry.mesh);
+  }
   if (groups.core && groups.core.visible) visibleTargets.push(...corePacketMeshes.flat());
   for (const item of windingSelectableMeshes) {
     if (item.mesh.parent && item.mesh.parent.visible) visibleTargets.push(item.mesh);
@@ -1723,26 +2103,32 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const hits = raycaster.intersectObjects(visibleTargets, false);
   if (hits.length > 0 && hits[0].object.userData.pickTarget) {
     const t = hits[0].object.userData.pickTarget;
-    if (t.bay === 'core') { selectCorePacket(selectedPacketIdx === t.packetIndex ? -1 : t.packetIndex); openBayDrawer('core'); }
+    if (t.bay === 'tank') { selectClearanceZone(selectedClearanceIdx === t.checkIndex ? -1 : t.checkIndex); openBayDrawer('tank'); }
+    else if (t.bay === 'core') { selectCorePacket(selectedPacketIdx === t.packetIndex ? -1 : t.packetIndex); openBayDrawer('core'); }
     else if (t.bay === 'winding') { selectWindingFilter('layer', t.layerKey); openBayDrawer('winding'); }
   } else {
-    selectCorePacket(-1); clearWindingSelection(true);
+    selectCorePacket(-1); clearWindingSelection(true); clearClearanceVisuals();
   }
 });
 
 function openBayDrawer(bayName) {
+  activeBayName = bayName;
   if (bayName) toggleAssemblyBar(false);
-  const openCore = bayName === 'core', openWind = bayName === 'winding';
-  document.getElementById('coreBayDrawer').classList.toggle('open', openCore);
-  document.getElementById('bayCoreBtn').classList.toggle('active', openCore);
-  document.getElementById('windingBayDrawer').classList.toggle('open', openWind);
-  document.getElementById('bayWindingBtn').classList.toggle('active', openWind);
+  const map = {
+    core: ['coreBayDrawer', 'bayCoreBtn'],
+    winding: ['windingBayDrawer', 'bayWindingBtn'],
+    tank: ['tankBayDrawer', 'bayTankBtn'],
+  };
+  for (const [key, [drawerId, btnId]] of Object.entries(map)) {
+    const isOpen = bayName === key;
+    document.getElementById(drawerId).classList.toggle('open', isOpen);
+    document.getElementById(btnId).classList.toggle('active', isOpen);
+  }
+  applyAssemblyAndTransforms();
 }
 
 function toggleBayDrawer(bayName) {
-  const already = (bayName === 'core' && document.getElementById('coreBayDrawer').classList.contains('open')) ||
-                  (bayName === 'winding' && document.getElementById('windingBayDrawer').classList.contains('open'));
-  openBayDrawer(already ? null : bayName);
+  openBayDrawer(activeBayName === bayName ? null : bayName);
 }
 
 function toggleFocusMode(mode) {
@@ -1810,13 +2196,16 @@ function updateHud(spec) {
   const coilSummary = currentWindingPlan
     ? `ID Ø${currentWindingPlan.mandrelIdMm} / OD Ø${currentWindingPlan.finishedOdMm} mm`
     : `${Number(spec.lvHvGap).toFixed(1)} mm gap`;
+  const tankSummary = currentTankPlan
+    ? `${currentTankPlan.tankW}×${currentTankPlan.tankD}×${currentTankPlan.tankH} mm (${currentTankPlan.passCount}/${currentTankPlan.totalChecks} OK)`
+    : '—';
 
   const rows = [
     ['Voltage / BIL', `${hvKv}/${lvKv} kV · ${spec.bil} kV`],
     ['Cooling Mode', COOLING_LABELS[coolCode] || coolCode],
     ['Core Stack', coreSummary],
     ['Coil Build', coilSummary],
-    ['LV / HV Turns', `${spec.lvTurns ?? '—'} / ${spec.hvTurns ?? '—'}`],
+    ['Tank & Audit', tankSummary],
     ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],
   ];
   if (spec.totalCost) rows.push(['Est. Cost', spec.totalCost]);
@@ -1908,7 +2297,7 @@ assemblySlider.addEventListener('input', () => setAssemblyStage(assemblySlider.v
 assemblySlider.addEventListener('change', () => {
   if (Number(assemblySlider.value) >= 5.95) {
     setAssemblyStage(6.0, true);
-    scheduleRibbonAutoClose(500);
+    scheduleRibbonAutoClose(450);
   }
 });
 
@@ -1934,23 +2323,34 @@ playAssemblyBtn.addEventListener('click', () => {
   }
 });
 
-// Bay 1 & Bay 2 Controls
+// Bay 1, 2 & 3 Controls
 document.getElementById('bayCoreBtn').addEventListener('click', () => toggleBayDrawer('core'));
-document.getElementById('closeCoreBayBtn').addEventListener('click', () => openBayDrawer(null));
+document.getElementById('bayWindingBtn').addEventListener('click', () => toggleBayDrawer('winding'));
+document.getElementById('bayTankBtn').addEventListener('click', () => toggleBayDrawer('tank'));
+document.querySelectorAll('[data-close-bay]').forEach((btn) => btn.addEventListener('click', () => openBayDrawer(null)));
+
 document.getElementById('coreFocusBtn').addEventListener('click', () => toggleFocusMode('core'));
 document.getElementById('clearPacketBtn').addEventListener('click', () => selectCorePacket(-1));
 document.getElementById('exportCoreCsvBtn').addEventListener('click', exportCoreCutListCsv);
 document.getElementById('coreStepsSelect').addEventListener('change', (e) => { coreStepOverride = e.target.value; buildTransformer(activeSpec, false); });
 
-document.getElementById('bayWindingBtn').addEventListener('click', () => toggleBayDrawer('winding'));
-document.getElementById('closeWindingBayBtn').addEventListener('click', () => openBayDrawer(null));
 document.getElementById('windingFocusBtn').addEventListener('click', () => toggleFocusMode('winding'));
 document.getElementById('clearWindingBtn').addEventListener('click', () => clearWindingSelection(true));
 document.getElementById('exportWindingCsvBtn').addEventListener('click', exportWindingCardCsv);
 
+document.getElementById('zonesToggleBtn').addEventListener('click', (e) => {
+  showClearanceZones = !showClearanceZones;
+  e.currentTarget.classList.toggle('active', showClearanceZones);
+  applyAssemblyAndTransforms();
+});
+document.getElementById('clearZoneBtn').addEventListener('click', () => clearClearanceVisuals());
+document.getElementById('exportTankCsvBtn').addEventListener('click', exportTankBomCsv);
+document.getElementById('exportDxfBtn').addEventListener('click', exportAutoCadDxf);
+
 // Global CAD Overlays & Theme
 document.getElementById('dimsToggleBtn').addEventListener('click', () => setDimsVisibility(!showDims));
 document.getElementById('leadsToggleBtn').addEventListener('click', () => setLeadLabelsVisibility(!showLeadLabels));
+document.getElementById('cogToggleBtn').addEventListener('click', (e) => { showCogOverride = !showCogOverride; e.currentTarget.classList.toggle('active', showCogOverride); applyAssemblyAndTransforms(); });
 document.getElementById('edgesToggleBtn').addEventListener('click', (e) => { showCadEdges = !showCadEdges; e.currentTarget.classList.toggle('active', showCadEdges); for (const line of cadEdgeLines) line.visible = showCadEdges; });
 document.getElementById('themeToggleBtn').addEventListener('click', () => applyTheme(!isDarkTheme));
 
