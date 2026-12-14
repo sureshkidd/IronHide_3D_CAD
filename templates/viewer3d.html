@@ -352,7 +352,6 @@
         <button class="tbtn" id="assemblyToggleBtn" title="Open / Close 6-Stage Shop Assembly Timeline">🎬 6-Stage</button>
         <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn" id="leadsToggleBtn" title="Toggle Phase & Tap Lead clocking badges">🏷️ Leads</button>
-        <button class="tbtn" id="cogToggleBtn" title="Toggle Active-Part Center of Gravity crane marker">🎯 CoG</button>
         <button class="tbtn active" id="edgesToggleBtn" title="Toggle SolidWorks CAD edge outlines">Edges</button>
         <button class="tbtn" id="themeToggleBtn" title="Switch Light / Dark studio backdrop">🌙 Dark</button>
         <button class="tbtn" id="snapshotBtn" title="Download high-res PNG render">📷 PNG</button>
@@ -532,7 +531,6 @@ let autoCloseTimer = null;
 let showCadEdges = true;
 let showDims = false;
 let showLeadLabels = false;
-let showCogOverride = false;
 let isDarkTheme = false;
 let coreStepOverride = 'auto';
 let selectedPacketIdx = -1;
@@ -1688,7 +1686,7 @@ function applyAssemblyAndTransforms() {
   groups.risers.visible = showRisers && (groups.lv.visible || groups.hv.visible);
   groups.core.visible = document.getElementById('vis_core').checked;
 
-  const cogVis = showCogOverride || (st >= 3.6 && st < 5.3);
+  const cogVis = st >= 3.6 && st < 5.3;
   syncCss2DGroupVisibility(groups.cogMarker, cogVis);
 
   const coilsVisible = groups.lv.visible || groups.hv.visible;
@@ -1953,7 +1951,6 @@ document.getElementById('exportWindingCsvBtn').addEventListener('click', exportW
 // Global CAD Overlays & Theme
 document.getElementById('dimsToggleBtn').addEventListener('click', () => setDimsVisibility(!showDims));
 document.getElementById('leadsToggleBtn').addEventListener('click', () => setLeadLabelsVisibility(!showLeadLabels));
-document.getElementById('cogToggleBtn').addEventListener('click', (e) => { showCogOverride = !showCogOverride; e.currentTarget.classList.toggle('active', showCogOverride); applyAssemblyAndTransforms(); });
 document.getElementById('edgesToggleBtn').addEventListener('click', (e) => { showCadEdges = !showCadEdges; e.currentTarget.classList.toggle('active', showCadEdges); for (const line of cadEdgeLines) line.visible = showCadEdges; });
 document.getElementById('themeToggleBtn').addEventListener('click', () => applyTheme(!isDarkTheme));
 
