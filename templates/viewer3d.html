@@ -2565,9 +2565,23 @@ function setCameraView(preset) {
     controls.target.set(0, fy, 0);
     camera.position.set(fitDist * 0.58, fy + fitDist * 0.28, fitDist * 0.76);
   }
+
+  // Shift transformer slightly LEFT and UP in the viewport
+  camera.lookAt(controls.target);
+  camera.updateMatrixWorld();
+  const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+
+  const shiftLeft = r * 0.16; // increase to move further LEFT
+  const shiftUp   = r * 0.14; // increase to move further UP
+  const pan = new THREE.Vector3()
+    .addScaledVector(camRight, shiftLeft)
+    .addScaledVector(camUp, -shiftUp);
+
+  controls.target.add(pan);
+  camera.position.add(pan);
   controls.update();
 }
-
 function updateHud(spec) {
   
   const rating = Number(spec.rating) || 0;
