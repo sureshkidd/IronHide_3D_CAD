@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.5)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.6)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -260,7 +260,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.5</p>
+        <p>Parametric Transformer Visualizer · v4.6</p>
       </div>
     </div>
 
@@ -529,6 +529,7 @@
       <label class="layer-chk"><input type="checkbox" id="vis_bushings" checked /> Bushings</label>
       <label class="layer-chk"><input type="checkbox" id="vis_hv" checked /> HV</label>
       <label class="layer-chk"><input type="checkbox" id="vis_lv" checked /> LV</label>
+      <label class="layer-chk"><input type="checkbox" id="vis_jumpers" checked /> Jumpers</label>
       <label class="layer-chk"><input type="checkbox" id="vis_core" checked /> Core</label>
     </div>
   </div>
@@ -1520,6 +1521,122 @@ function buildLvBusDuctBank(boxW, boxH, boxD, labels, phaseColors, mats, labelPa
 // ---------------------------------------------------------------------------
 // PARAMETRIC 3D TRANSFORMER BUILDER (BAYS 1, 2 & 3 + ZERO-OVERLAP GEOMETRY)
 // ---------------------------------------------------------------------------
+function buildInterPhaseJumpers(parent, labelParent, cfg, mats) {
+  const {
+    clocking, limbXs, limbCenterY, windingH, coreW, topYokeY, yokeH,
+    hvOuterR, lvOuterR, hvZ, lvZ, coverY, tankW, tankD, wallT,
+    ductY, ductH, splitGap, isHighCurrentLv,
+  } = cfg;
+
+  const barW = Math.max(0.014, coreW * 0.068);
+  const barT = Math.max(0.006, coreW * 0.024);
+  const boltR = barW * 0.28;
+
+  const addBar = (x1, y1, z1, x2, y2, z2, mat = mats.busbar) => {
+    const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.003) return;
+    if (Math.hypot(dx, dz) < 1e-5) {
+      addCadMesh(parent, new THREE.BoxGeometry(barW, len + barT, barT), mat)
+        .position.set(x1, (y1 + y2) * 0.5, z1);
+    } else {
+      const m = addCadMesh(parent, new THREE.BoxGeometry(barW, barT, len + barT), mat);
+      m.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5);
+      m.lookAt(x2, y2, z2);
+    }
+  };
+
+  const addBolt = (x, y, z) => {
+    const b = addCadMesh(parent, new THREE.CylinderGeometry(boltR, boltR, barT * 1.9, 6), mats.boltSteel, { edges: false });
+    b.rotation.x = Math.PI / 2;
+    b.position.set(x, y, z);
+  };
+
+  const addCleat = (x, y, z) => {
+    addCadMesh(parent, new THREE.BoxGeometry(barW * 1.45, barT * 2.2, barT * 2.6), mats.pressboard)
+      .position.set(x, y, z);
+  };
+
+  const coilTopY = limbCenterY + windingH * 0.5;
+  const hvBusY = topYokeY + yokeH * 0.24;
+  const hvBusZ = Math.max(-tankD * 0.44, -(hvOuterR + coreW * 0.14));
+
+  // A. HV Inter-Phase Jumpers (Rear / Top Side)
+  if (clocking.hvConn === 'Delta') {
+    const retY = hvBusY + barT * 2.6;
+    const retZ = hvBusZ - barT * 2.2;
+
+    // U->V and V->W jumpers
+    addBar(limbXs[0], hvBusY, hvBusZ, limbXs[1], hvBusY, hvBusZ, mats.busbar);
+    addBar(limbXs[1], hvBusY, hvBusZ, limbXs[2], hvBusY, hvBusZ, mats.busbar);
+
+    // W->U return bar (offset in Y/Z with pressboard cleats to avoid shorting)
+    addBar(limbXs[2], hvBusY, hvBusZ, limbXs[2], retY, retZ, mats.copperFlag);
+    addBar(limbXs[2], retY, retZ, limbXs[0], retY, retZ, mats.copperFlag);
+    addBar(limbXs[0], retY, retZ, limbXs[0], hvBusY, hvBusZ, mats.copperFlag);
+
+    for (let i = 0; i < 3; i++) {
+      addBar(limbXs[i], coilTopY, hvBusZ, limbXs[i], hvBusY, hvBusZ, mats.busbar);
+      addBolt(limbXs[i], hvBusY, hvBusZ);
+      addCleat(limbXs[i], retY, (hvBusZ + retZ) * 0.5);
+    }
+    addLeadBadge(labelParent, new THREE.Vector3(0, retY + barW, retZ), 'HV Delta Jumpers (1U–1V–1W)', '#b45309');
+  } else {
+    // HV Star Neutral Busbar tying 1U2–1V2–1W2
+    addBar(limbXs[0], hvBusY, hvBusZ, limbXs[2], hvBusY, hvBusZ, mats.copperFlag);
+    for (let i = 0; i < 3; i++) {
+      addBar(limbXs[i], coilTopY, hvBusZ, limbXs[i], hvBusY, hvBusZ, mats.copperFlag);
+      addBolt(limbXs[i], hvBusY, hvBusZ);
+    }
+    if (clocking.hasHvNeutral) {
+      const nx = Math.min(tankW * 0.42, limbXs[2] + coreW * 0.65);
+      addBar(limbXs[2], hvBusY, hvBusZ, nx, hvBusY, hvBusZ, mats.copperFlag);
+      addBar(nx, hvBusY, hvBusZ, nx, coverY, hvZ, mats.copperFlag);
+    }
+    addLeadBadge(labelParent, new THREE.Vector3(0, hvBusY + barW, hvBusZ), 'HV Star Point Bus (1N)', '#1e293b');
+  }
+
+  // B. LV Inter-Phase Jumpers (Front Side)
+  const lvBusY = Math.min(topYokeY - yokeH * 0.12, coilTopY + coreW * 0.14);
+  const lvBusZ = Math.min(tankD * 0.42, lvOuterR + coreW * 0.12);
+
+  if (clocking.lvConn === 'Delta') {
+    const retY = lvBusY + barT * 2.5;
+    const retZ = lvBusZ + barT * 2.2;
+    addBar(limbXs[0], lvBusY, lvBusZ, limbXs[1], lvBusY, lvBusZ, mats.busbar);
+    addBar(limbXs[1], lvBusY, lvBusZ, limbXs[2], lvBusY, lvBusZ, mats.busbar);
+    addBar(limbXs[2], lvBusY, lvBusZ, limbXs[2], retY, retZ, mats.copperFlag);
+    addBar(limbXs[2], retY, retZ, limbXs[0], retY, retZ, mats.copperFlag);
+    addBar(limbXs[0], retY, retZ, limbXs[0], lvBusY, lvBusZ, mats.copperFlag);
+    for (let i = 0; i < 3; i++) {
+      addBar(limbXs[i], coilTopY, lvBusZ, limbXs[i], lvBusY, lvBusZ, mats.busbar);
+      addBolt(limbXs[i], lvBusY, lvBusZ);
+      addCleat(limbXs[i], retY, (lvBusZ + retZ) * 0.5);
+    }
+    addLeadBadge(labelParent, new THREE.Vector3(0, retY + barW, retZ), 'LV Delta Jumpers (2u–2v–2w)', '#0f766e');
+  } else {
+    // LV Star / Zigzag Neutral Busbar (plus second lower star bus for Dy11y11 dual-LV)
+    addBar(limbXs[0], lvBusY, lvBusZ, limbXs[2], lvBusY, lvBusZ, mats.busbar);
+    for (let i = 0; i < 3; i++) {
+      addBar(limbXs[i], coilTopY, lvBusZ, limbXs[i], lvBusY, lvBusZ, mats.busbar);
+      addBolt(limbXs[i], lvBusY, lvBusZ);
+    }
+    if (clocking.isDualLv) {
+      const lowStarY = limbCenterY - splitGap * 0.5;
+      addBar(limbXs[0], lowStarY, lvBusZ, limbXs[2], lowStarY, lvBusZ, mats.copperFlag);
+      for (let i = 0; i < 3; i++) addBolt(limbXs[i], lowStarY, lvBusZ);
+      addLeadBadge(labelParent, new THREE.Vector3(0, lowStarY - barW, lvBusZ + barT * 2), 'LV-2 Star Bus (3u–3v–3w)', '#334155');
+    } else if (clocking.hasLvNeutral) {
+      const nx = isHighCurrentLv ? tankW * 0.22 : Math.min(tankW * 0.42, limbXs[2] * 0.72 + coreW * 0.55);
+      const ny = isHighCurrentLv ? ductY : coverY;
+      const nz = isHighCurrentLv ? (tankD * 0.5 - wallT) : lvZ;
+      addBar(limbXs[2], lvBusY, lvBusZ, nx, lvBusY, lvBusZ, mats.busbar);
+      addBar(nx, lvBusY, lvBusZ, nx, ny, nz, mats.busbar);
+    }
+    addLeadBadge(labelParent, new THREE.Vector3(0, lvBusY + barW, lvBusZ), clocking.isDualLv ? 'LV-1 Star Bus (2u–2v–2w)' : 'LV Star Point Bus (2n)', '#1e293b');
+  }
+}
+
 function buildTransformer(spec, reframeCamera = false) {
   disposeGroup(rootGroup);
   fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = [];
@@ -1577,7 +1694,8 @@ function buildTransformer(spec, reframeCamera = false) {
   const ductZ = tankD * 0.5;
 
   groups = {
-    core: new THREE.Group(), lv: new THREE.Group(), hv: new THREE.Group(), risers: new THREE.Group(),
+    core: new THREE.Group(), lv: new THREE.Group(), hv: new THREE.Group(),
+    risers: new THREE.Group(), jumpers: new THREE.Group(),
     tank: new THREE.Group(), cover: new THREE.Group(), radiatorsLeft: new THREE.Group(),
     radiatorsRight: new THREE.Group(), bushings: new THREE.Group(), coreDims: new THREE.Group(),
     windingDims: new THREE.Group(), leadLabels: new THREE.Group(), cogMarker: new THREE.Group(),
@@ -1818,6 +1936,13 @@ function buildTransformer(spec, reframeCamera = false) {
     const hvLead = addCadMesh(groups.risers, new THREE.CylinderGeometry(hvLeadR, hvLeadR, Math.max(0.05, coverY - coilTopY), 10), mats.busbar, { edges: false });
     hvLead.position.set(lx * 0.9, (coilTopY + coverY) * 0.5, hvLeadZ);
   }
+
+  // 3A. Vector-Group Inter-Phase Delta / Star Jumper Busbars
+  buildInterPhaseJumpers(groups.jumpers, groups.leadLabels, {
+    clocking, limbXs, limbCenterY, windingH, coreW, topYokeY, yokeH,
+    hvOuterR, lvOuterR, hvZ, lvZ, coverY, tankW, tankD, wallT,
+    ductY, ductH, splitGap, isHighCurrentLv,
+  }, mats);
 
   // Winding Dimension Callouts
   const wDimZ = hvOuterR + coreW * 0.28, wTopY = limbCenterY + windingH * 0.54, wBotY = limbCenterY - windingH * 0.54;
@@ -2281,6 +2406,7 @@ function applyAssemblyAndTransforms() {
   groups.lv.position.set(0, activeCraneLift + lvDrop + e * s * 0.08, e * s * 0.18);
   groups.hv.position.set(0, activeCraneLift + hvDrop + e * s * 0.18, e * s * 0.42);
   groups.risers.position.set(0, activeCraneLift + riserDrop + e * s * 0.24, e * s * 0.28);
+  groups.jumpers.position.set(0, activeCraneLift + riserDrop + e * s * 0.24, e * s * 0.28);
   groups.cogMarker.position.set(0, activeCraneLift, 0);
 
   groups.tank.position.set(0, 0, -e * s * 0.35);
@@ -2301,6 +2427,7 @@ function applyAssemblyAndTransforms() {
   groups.hv.visible = showHv && document.getElementById('vis_hv').checked;
   groups.lv.visible = showLv && document.getElementById('vis_lv').checked;
   groups.risers.visible = showRisers && (groups.lv.visible || groups.hv.visible);
+  groups.jumpers.visible = showRisers && document.getElementById('vis_jumpers').checked && (groups.lv.visible || groups.hv.visible);
   groups.core.visible = document.getElementById('vis_core').checked;
 
   const cogVis = showCogOverride || (st >= 3.6 && st < 5.3);
@@ -2375,7 +2502,7 @@ function toggleBayDrawer(bayName) {
 }
 
 function toggleFocusMode(mode) {
-  const layerIds = ['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_core'];
+  const layerIds = ['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_jumpers', 'vis_core'];
   const coreBtn = document.getElementById('coreFocusBtn'), windBtn = document.getElementById('windingFocusBtn');
   if (focusMode === mode) {
     if (savedLayerVisibility) for (const id of layerIds) document.getElementById(id).checked = savedLayerVisibility[id];
@@ -2394,7 +2521,7 @@ function toggleFocusMode(mode) {
     for (const id of layerIds) document.getElementById(id).checked = id === 'vis_core';
     setDimsVisibility(true);
   } else if (mode === 'winding') {
-    for (const id of layerIds) document.getElementById(id).checked = id === 'vis_core' || id === 'vis_lv' || id === 'vis_hv';
+    for (const id of layerIds) document.getElementById(id).checked = id === 'vis_core' || id === 'vis_lv' || id === 'vis_hv' || id === 'vis_jumpers';
     setDimsVisibility(true); setLeadLabelsVisibility(true); setCameraView('windings');
   }
   applyAssemblyAndTransforms();
@@ -2620,7 +2747,7 @@ explodeSlider.addEventListener('input', () => {
   applyAssemblyAndTransforms();
 });
 
-['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_core'].forEach((id) => {
+['vis_tank', 'vis_radiators', 'vis_bushings', 'vis_hv', 'vis_lv', 'vis_jumpers', 'vis_core'].forEach((id) => {
   document.getElementById(id).addEventListener('change', () => {
     savedLayerVisibility = null; focusMode = null;
     document.getElementById('coreFocusBtn').classList.remove('active');
