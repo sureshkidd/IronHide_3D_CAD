@@ -1407,18 +1407,27 @@ function buildBoltRing(parent, radius, yPos, count, boltR, boltH, mat, zCenter =
 }
 
 function buildBushing(height, radius, sheds, opts, mats) {
-  const { hasCoronaRing = false, isCondenser = false, isCopperPalm = false } = opts || {};
+  const {
+    hasCoronaRing = false,
+    isCondenser = false,
+    isCopperPalm = false,
+    isDistribution = false,
+    hasArcingHorn = false,
+  } = opts || {};
   const g = new THREE.Group();
-  const turretH = height * (isCondenser ? 0.19 : 0.16), turretR = radius * (isCondenser ? 1.55 : 1.42);
-  const turret = addCadMesh(g, new THREE.CylinderGeometry(turretR, turretR * 1.12, turretH, 24), mats.tankSolid, { threshold: 35 });
+
+  // Compact mounting boss for distribution/LV bushings; full CT turret for >= 60 kV power units
+  const turretH = isDistribution ? Math.max(0.012, height * 0.06) : height * (isCondenser ? 0.19 : 0.14);
+  const turretR = radius * (isDistribution ? 1.24 : (isCondenser ? 1.55 : 1.42));
+  const turret = addCadMesh(g, new THREE.CylinderGeometry(turretR, turretR * 1.1, turretH, 24), mats.tankSolid, { threshold: 35 });
   turret.position.y = turretH * 0.5;
 
-  const flangeH = Math.max(0.008, turretH * 0.16), flangeR = turretR * 1.24;
+  const flangeH = Math.max(0.007, isDistribution ? turretH * 0.45 : turretH * 0.16), flangeR = turretR * 1.22;
   const flange = addCadMesh(g, new THREE.CylinderGeometry(flangeR, flangeR, flangeH, 24), mats.tankSolid, { threshold: 35 });
   flange.position.y = flangeH * 0.5;
-  buildBoltRing(g, turretR * 1.12, flangeH + flangeH * 0.35, 8, radius * 0.12, flangeH * 0.7, mats.boltSteel);
+  buildBoltRing(g, turretR * 1.1, flangeH + flangeH * 0.35, isDistribution ? 6 : 8, radius * 0.11, flangeH * 0.7, mats.boltSteel);
 
-  const bodyH = height * (isCondenser ? 0.70 : 0.74);
+  const bodyH = height * (isDistribution ? 0.80 : (isCondenser ? 0.70 : 0.74));
   const body = addCadMesh(g, new THREE.CylinderGeometry(radius * 0.74, radius * 1.04, bodyH, 24), mats.porcelain, { edges: false });
   body.position.y = turretH + bodyH * 0.5;
 
@@ -1446,6 +1455,25 @@ function buildBushing(height, radius, sheds, opts, mats) {
   const palm = addCadMesh(g, new THREE.BoxGeometry(radius * 0.95, termH * 0.52, radius * 0.22), termMat);
   palm.position.y = topY + termH * 0.95;
 
+  // Outdoor distribution arcing horns (11–33 kV HV, facing rearward -Z away from LV side)
+  if (hasArcingHorn) {
+    const hornR = Math.max(0.004, radius * 0.085);
+    const hornZ = -radius * 2.15;
+    const lowerArmY = turretH + bodyH * 0.05;
+    const upperArmY = topY + termH * 0.22;
+    const tipSpan = (upperArmY - lowerArmY) * 0.28;
+
+    const loArm = addCadMesh(g, new THREE.CylinderGeometry(hornR, hornR, Math.abs(hornZ), 8), mats.metalTrim, { edges: false });
+    loArm.rotation.x = Math.PI / 2; loArm.position.set(0, lowerArmY, hornZ * 0.5);
+    const loTip = addCadMesh(g, new THREE.CylinderGeometry(hornR * 0.85, hornR, tipSpan, 8), mats.metalTrim, { edges: false });
+    loTip.position.set(0, lowerArmY + tipSpan * 0.5, hornZ);
+
+    const hiArm = addCadMesh(g, new THREE.CylinderGeometry(hornR, hornR, Math.abs(hornZ), 8), mats.metalTrim, { edges: false });
+    hiArm.rotation.x = Math.PI / 2; hiArm.position.set(0, upperArmY, hornZ * 0.5);
+    const hiTip = addCadMesh(g, new THREE.CylinderGeometry(hornR, hornR * 0.85, tipSpan, 8), mats.metalTrim, { edges: false });
+    hiTip.position.set(0, upperArmY - tipSpan * 0.5, hornZ);
+  }
+
   if (hasCoronaRing) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 2.45, radius * 0.28, 14, 32), mats.metalTrim);
     ring.rotation.x = Math.PI / 2; ring.position.y = topY + termH * 0.18; ring.castShadow = true; g.add(ring);
@@ -1459,7 +1487,6 @@ function buildBushing(height, radius, sheds, opts, mats) {
   }
   return g;
 }
-
 function buildLvBusDuctBank(boxW, boxH, boxD, labels, phaseColors, mats, labelParent, worldOrigin, tiltX) {
   const bank = new THREE.Group();
   addCadMesh(bank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid).position.set(0, 0, boxD * 0.5);
@@ -1539,6 +1566,12 @@ function buildTransformer(spec, reframeCamera = false) {
   const tankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 1.05 + neutralDeckBonus;
   const tankD = Math.max(hvOuterR * 2 + coreW * 1.15, coreW * 2.35);
   const tankH = totalCoreH + coreW * 0.68, wallT = Math.max(0.014, coreW * 0.045);
+  const coverY = tankBaseY + tankH, bushTopY = coverY + wallT * 1.4;
+  const lvZ = tankD * 0.28, hvZ = -tankD * 0.26;
+  const ductH = Math.min(tankH * 0.115, Math.max(0.10, coreW * 0.36));
+  const ductD = Math.max(0.13, coreW * 0.34);
+  const ductY = coverY - ductH * 0.5 - wallT * 1.2;
+  const ductZ = tankD * 0.5;
 
   groups = {
     core: new THREE.Group(), lv: new THREE.Group(), hv: new THREE.Group(), risers: new THREE.Group(),
@@ -1626,7 +1659,6 @@ function buildTransformer(spec, reframeCamera = false) {
   const barrierGeo = new THREE.CylinderGeometry(barrierR, barrierR, windingH * 1.06, 36, 1, true);
   const barrierMat = mats.pressboard.clone(); barrierMat.side = THREE.DoubleSide;
 
-  const coverY = tankBaseY + tankH, bushTopY = coverY + wallT * 1.4, lvZ = tankD * 0.28, hvZ = -tankD * 0.26;
   const jogY = topYokeY + yokeH * 0.56;
   const phaseMats = [mats.phaseU, mats.phaseV, mats.phaseW];
 
@@ -1683,15 +1715,25 @@ function buildTransformer(spec, reframeCamera = false) {
     const busW = Math.max(0.016, coreW * 0.085), busT = Math.max(0.006, coreW * 0.028);
     const coilTopY = limbCenterY + windingH * 0.5;
     const riserZ = Math.max(lvOuterR * 0.95, coreW * 0.62), targetX = lx * 0.72;
-
-    const riserVert = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, jogY - coilTopY, busT), mats.busbar);
-    riserVert.position.set(lx, (coilTopY + jogY) * 0.5, riserZ);
-    const riserHoriz = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, busT, Math.max(0.02, lvZ - riserZ)), mats.busbar);
-    riserHoriz.position.set((lx + targetX) * 0.5, jogY, (riserZ + lvZ) * 0.5);
-    const riserStem = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, Math.max(0.02, coverY - jogY), busT), mats.busbar);
-    riserStem.position.set(targetX, (jogY + coverY) * 0.5, lvZ);
-  }
-
+    if (isHighCurrentLv) {
+      // Route LV copper bars straight up and forward into the upper front wall LV bus-duct throat
+      const frontInnerZ = tankD * 0.5 - wallT;
+      const vertH = Math.max(0.02, ductY - coilTopY);
+      const riserVert = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, vertH, busT), mats.busbar);
+      riserVert.position.set(lx, coilTopY + vertH * 0.5, riserZ);
+      const runZ = Math.max(0.02, frontInnerZ - riserZ);
+      const riserHoriz = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, busT, runZ), mats.busbar);
+      riserHoriz.position.set(lx, ductY, riserZ + runZ * 0.5);
+    } else {
+      const riserVert = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, jogY - coilTopY, busT), mats.busbar);
+      riserVert.position.set(lx, (coilTopY + jogY) * 0.5, riserZ);
+      const riserHoriz = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, busT, Math.max(0.02, lvZ - riserZ)), mats.busbar);
+      riserHoriz.position.set((lx + targetX) * 0.5, jogY, (riserZ + lvZ) * 0.5);
+      const riserStem = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, Math.max(0.02, coverY - jogY), busT), mats.busbar);
+      riserStem.position.set(targetX, (jogY + coverY) * 0.5, lvZ);
+    }
+   }
+    
   // 3. Bay 2: Concentric HV Disc Windings, Tap Leads & HV Risers
   const nDiscs = 8, discGap = windingH * 0.03, discH = (windingH - discGap * (nDiscs - 1)) / nDiscs;
   const hvShape = new THREE.Shape(); hvShape.absarc(0, 0, hvOuterR, 0, Math.PI * 2, false);
@@ -1797,7 +1839,8 @@ function buildTransformer(spec, reframeCamera = false) {
   }
 
   if (tankMode === 'cutaway') {
-    const frameW = tankW * 0.1, frameBotH = tankH * 0.13, frameTopH = tankH * 0.09;
+    const frameW = tankW * 0.1, frameBotH = tankH * 0.13;
+    const frameTopH = isHighCurrentLv ? Math.max(tankH * 0.11, ductH + wallT * 2.2) : tankH * 0.09;
     const frontBot = addCadMesh(groups.tank, new THREE.BoxGeometry(tankW, frameBotH, wallT), tankMat);
     frontBot.position.set(0, tankBaseY + frameBotH * 0.5, tankD * 0.5 - wallT * 0.5);
     const frontTop = addCadMesh(groups.tank, new THREE.BoxGeometry(tankW, frameTopH, wallT), tankMat);
@@ -1872,10 +1915,12 @@ function buildTransformer(spec, reframeCamera = false) {
     });
     boltInst.instanceMatrix.needsUpdate = true; groups.cover.add(boltInst);
 
-    const manR = Math.max(0.08, coreW * 0.24);
-    const manhole = addCadMesh(groups.cover, new THREE.CylinderGeometry(manR, manR, coverT * 0.8, 24), mats.tankSolid, { threshold: 35 });
-    manhole.position.set(tankW * 0.34, coverY + coverT + coverT * 0.4, 0);
-    buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, 0, tankW * 0.34);
+    if (rating >= 500) {
+      const manR = Math.max(0.08, coreW * 0.20), manX = -tankW * 0.36, manZ = tankD * 0.05;
+      const manhole = addCadMesh(groups.cover, new THREE.CylinderGeometry(manR, manR, coverT * 0.8, 24), mats.tankSolid, { threshold: 35 });
+      manhole.position.set(manX, coverY + coverT + coverT * 0.4, manZ);
+      buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, manZ, manX);
+    }
   }
 
   // 6. Pressed-Steel Radiator Banks, Fans & OFAF/ODAF Oil Pumps
@@ -1929,15 +1974,23 @@ function buildTransformer(spec, reframeCamera = false) {
 
   // 7. HV & LV Bushings + Cantilevered Oil Conservator Tank
   // 7. Vector-Group-Accurate HV & LV Bushings / High-Current Bus-Ducts
-  const isCondenserHv = hvKv >= 60, isEHV = hvKv >= 110;
-  const hvHeight = Math.max(coreW * 1.25, Math.min(tankH * 1.4, (0.38 + Math.sqrt(hvKv) * 0.15) * (coreW / 0.38)));
+  
+  const isCondenserHv = hvKv >= 60, isEHV = hvKv >= 110, isDistHv = hvKv < 60;
+  const hvHeight = isDistHv ? Math.max(coreW * 1.05, Math.min(tankH * 0.85, (0.30 + Math.sqrt(hvKv) * 0.11) * (coreW / 0.38))) 
+  : Math.max(coreW * 1.25, Math.min(tankH * 1.4, (0.38 + Math.sqrt(hvKv) * 0.15) * (coreW / 0.38)));
+  
   const hvRadius = Math.max(0.032, coreW * (isCondenserHv ? 0.145 : 0.122));
   const hvSheds = hvKv >= 220 ? 22 : (hvKv >= 110 ? 18 : (hvKv >= 60 ? 14 : (hvKv >= 22 ? 9 : 6)));
 
   const hvShiftX = hasHvNeutral ? -coreW * 0.25 : 0;
   for (let i = 0; i < 3; i++) {
     const bx = limbXs[i] * 0.9 + hvShiftX;
-    const b = buildBushing(hvHeight, hvRadius, hvSheds, { hasCoronaRing: isEHV, isCondenser: isCondenserHv }, mats);
+    const b = buildBushing(hvHeight, hvRadius, hvSheds, {
+  hasCoronaRing: isEHV,
+  isCondenser: isCondenserHv,
+  isDistribution: isDistHv,
+  hasArcingHorn: isDistHv && hvKv >= 6,
+}, mats);
     b.position.set(bx, bushTopY, hvZ);
     if (isEHV) { b.rotation.z = (1 - i) * 0.10; b.rotation.x = -0.07; }
     else if (isCondenserHv) { b.rotation.x = -0.05; }
@@ -1959,9 +2012,7 @@ function buildTransformer(spec, reframeCamera = false) {
 
   if (isHighCurrentLv) {
     // High-current LV (<= 1.2 kV & >= 900 A): front cover-flange bus-duct boxes with copper flag palms
-    const ductH = Math.max(0.14, coreW * 0.42), ductD = Math.max(0.14, coreW * 0.36);
-    const ductY = coverY + coverT * 0.45, ductZ = coverD * 0.5 - ductD * 0.12, tiltX = 0.24;
-
+    const tiltX = 0;
     if (isDualLv) {
       const eachW = tankW * 0.40, offsetX = tankW * 0.24;
       const b1Labels = hasLvNeutral ? ['2u', '2v', '2w', '2n'] : ['2u', '2v', '2w'];
@@ -1996,11 +2047,11 @@ function buildTransformer(spec, reframeCamera = false) {
       const bank1Xs = [-halfSpan, -halfSpan * 0.62, -halfSpan * 0.24];
       const bank2Xs = [halfSpan * 0.24, halfSpan * 0.62, halfSpan];
       for (let i = 0; i < 3; i++) {
-        const b1 = buildBushing(lvHeight, lvRadius * 0.92, lvSheds, { isCopperPalm: lvKv <= 1.1 }, mats);
+        const b1 = buildBushing(lvHeight, lvRadius * 0.92, lvSheds, { isCopperPalm: lvKv <= 1.1,isDistribution: lvKv <= 1.1 }, mats);
         b1.position.set(bank1Xs[i], bushTopY, lvZ); groups.bushings.add(b1);
         addLeadBadge(groups.leadLabels, new THREE.Vector3(bank1Xs[i], bushTopY + lvHeight * 1.18, lvZ), PHASE_SPECS[i].lvLead, PHASE_SPECS[i].cssColor);
 
-        const b2 = buildBushing(lvHeight, lvRadius * 0.92, lvSheds, { isCopperPalm: lvKv <= 1.1 }, mats);
+        const b2 = buildBushing(lvHeight, lvRadius * 0.92, lvSheds, { isCopperPalm: lvKv <= 1.1,isDistribution: lvKv <= 1.1 }, mats);
         b2.position.set(bank2Xs[i], bushTopY, lvZ); groups.bushings.add(b2);
         addLeadBadge(groups.leadLabels, new THREE.Vector3(bank2Xs[i], bushTopY + lvHeight * 1.18, lvZ), PHASE_SPECS[i].lv2Lead, PHASE_SPECS[i].cssColor);
       }
@@ -2009,12 +2060,12 @@ function buildTransformer(spec, reframeCamera = false) {
       const lvShiftX = hasLvNeutral ? -coreW * 0.24 : 0;
       for (let i = 0; i < 3; i++) {
         const bx = limbXs[i] * 0.72 + lvShiftX;
-        const b = buildBushing(lvHeight, lvRadius, lvSheds, { isCopperPalm: lvKv <= 1.1 }, mats);
+        const b = buildBushing(lvHeight, lvRadius, lvSheds, { isCopperPalm: lvKv <= 1.1,isDistribution: lvKv <= 1.1 }, mats);
         b.position.set(bx, bushTopY, lvZ); groups.bushings.add(b);
         addLeadBadge(groups.leadLabels, new THREE.Vector3(bx, bushTopY + lvHeight * 1.18, lvZ), PHASE_SPECS[i].lvLead, PHASE_SPECS[i].cssColor);
       }
       if (hasLvNeutral) {
-        const bnLv = buildBushing(lvHeight * 0.90, lvRadius * 0.92, Math.max(3, lvSheds - 1), { isCopperPalm: lvKv <= 1.1 }, mats);
+        const bnLv = buildBushing(lvHeight * 0.90, lvRadius * 0.92, Math.max(3, lvSheds - 1), { isCopperPalm: lvKv <= 1.1,isDistribution: lvKv <= 1.1 }, mats);
         const nx = Math.min(tankW * 0.5 - lvRadius * 2.4, limbSpacing * 0.72 + lvShiftX + Math.max(lvRadius * 4.2, coreW * 0.62));
         bnLv.position.set(nx, bushTopY, lvZ); groups.bushings.add(bnLv);
         addLeadBadge(groups.leadLabels, new THREE.Vector3(nx, bushTopY + lvHeight * 1.12, lvZ), '2n', '#1e293b');
@@ -2213,7 +2264,7 @@ function applyAssemblyAndTransforms() {
   const coilsVisible = groups.lv.visible || groups.hv.visible;
   syncCss2DGroupVisibility(groups.coreDims, showDims && groups.core.visible && !coilsVisible);
   syncCss2DGroupVisibility(groups.windingDims, showDims && coilsVisible);
-  syncCss2DGroupVisibility(groups.leadLabels, (showLeadLabels || (st >= 3.6 && st < 4.5)) && coilsVisible);
+  syncCss2DGroupVisibility(groups.leadLabels, (showLeadLabels || (st >= 3.6 && st < 4.5)) && (coilsVisible || groups.bushings.visible));
 
   if (groups.clearanceZones) {
     groups.clearanceZones.visible = showClearanceZones && activeBayName === 'tank';
