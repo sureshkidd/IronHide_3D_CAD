@@ -556,7 +556,6 @@
       <div class="view-tabs">
         <button type="button" class="tab-btn active" id="tabSheetBtn" onclick="switchView('sheet')">📄 Design Sheet</button>
         <button type="button" class="tab-btn" id="tab3dBtn" onclick="switchView('3d')">🧊 Interactive 3D CAD</button>
-        <a href="/viewer3d" target="_blank" class="secondary-btn" style="margin-left:auto;">↗ Open 3D Fullscreen</a>
       </div>
 
       <div id="sheetPane">
@@ -623,7 +622,7 @@
       </div>
 
       <div id="viewer3dPane">
-        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.4.4" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
+        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.6" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
       </div>
     </div>
   </div>
@@ -1010,6 +1009,8 @@ function renderResults(data, reqPayload) {
     conductor: spec.Conductor_Material,
     coreGrade: spec.Core_Grade,
     coreWidth: hybrid.Core_Width.value,
+    stackingFactor: meta.stacking_factor || 0.95,
+          windowHeight: (spec.Window_Height_min && spec.Window_Height_max) ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2): null,
     fluxDensity: hybrid.Flux_Density.value,
     lvTurns: meta.lv_turns_rounded,
     hvTurns: meta.hv_turns_derived,
