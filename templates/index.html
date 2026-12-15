@@ -193,12 +193,60 @@
 
     #viewer3dPane {
       display: none;
+      position: relative;
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       overflow: hidden;
       height: 690px;
       background: #0f172a;
       box-shadow: 0 4px 16px rgba(15,52,96,.12);
+    }
+    #viewer3dPane.maximized {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      border: none;
+      border-radius: 0;
+      z-index: 9999;
+      box-shadow: none;
+    }
+    #cadMaxBtn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 30;
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      color: #0f172a;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+      transition: background .15s, color .15s, border-color .15s, transform .12s;
+    }
+    #cadMaxBtn:hover {
+      background: #0f3460;
+      border-color: #0f3460;
+      color: #fff;
+    }
+    #cadMaxBtn:active {
+      transform: scale(0.95);
+    }
+    #viewer3dPane.maximized #cadMaxBtn {
+      background: rgba(15, 52, 96, 0.94);
+      border-color: rgba(147, 197, 253, 0.45);
+      color: #fff;
+    }
+    #viewer3dPane.maximized #cadMaxBtn:hover {
+      background: #dc2626;
+      border-color: #dc2626;
     }
     #viewer3dFrame {
       width: 100%;
@@ -622,7 +670,15 @@
       </div>
 
       <div id="viewer3dPane">
-        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.6" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
+        <button type="button" id="cadMaxBtn" onclick="toggle3dMaximize()" title="Maximize 3D CAD" aria-label="Maximize 3D CAD">
+          <svg id="cadMaxIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.7" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
       </div>
     </div>
   </div>
@@ -837,28 +893,70 @@ function pushTo3dViewer(params) {
   }
 }
 
+let is3dMaximized = false;
+
+const MAXIMIZE_SVG = `
+  <polyline points="15 3 21 3 21 9"></polyline>
+  <polyline points="9 21 3 21 3 15"></polyline>
+  <line x1="21" y1="3" x2="14" y2="10"></line>
+  <line x1="3" y1="21" x2="10" y2="14"></line>
+`;
+const RESTORE_SVG = `
+  <polyline points="4 14 10 14 10 20"></polyline>
+  <polyline points="20 10 14 10 14 4"></polyline>
+  <line x1="14" y1="10" x2="21" y2="3"></line>
+  <line x1="3" y1="21" x2="10" y2="14"></line>
+`;
+
+function notifyViewerResize() {
+  const frame = document.getElementById('viewer3dFrame');
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ type: 'RESIZE_VIEWER' }, window.location.origin);
+  }
+}
+
+function toggle3dMaximize(forceState) {
+  const pane = document.getElementById('viewer3dPane');
+  const btn = document.getElementById('cadMaxBtn');
+  const icon = document.getElementById('cadMaxIcon');
+  const next = typeof forceState === 'boolean' ? forceState : !is3dMaximized;
+  if (next === is3dMaximized) return;
+
+  is3dMaximized = next;
+  pane.classList.toggle('maximized', is3dMaximized);
+  document.body.style.overflow = is3dMaximized ? 'hidden' : '';
+
+  if (btn && icon) {
+    const label = is3dMaximized ? 'Restore 3D CAD (Esc)' : 'Maximize 3D CAD';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    icon.innerHTML = is3dMaximized ? RESTORE_SVG : MAXIMIZE_SVG;
+  }
+
+  setTimeout(() => notifyViewerResize(), 60);
+}
+
 function switchView(mode) {
   const is3d = mode === '3d';
+  if (!is3d && is3dMaximized) toggle3dMaximize(false);
+
   document.getElementById('sheetPane').style.display = is3d ? 'none' : 'block';
   document.getElementById('viewer3dPane').style.display = is3d ? 'block' : 'none';
   document.getElementById('tabSheetBtn').classList.toggle('active', !is3d);
   document.getElementById('tab3dBtn').classList.toggle('active', is3d);
 
   if (is3d) {
-    const frame = document.getElementById('viewer3dFrame');
-    if (frame && frame.contentWindow) {
-      if (latest3dParams) pushTo3dViewer(latest3dParams);
-      setTimeout(() => {
-        frame.contentWindow.postMessage({ type: 'RESIZE_VIEWER' }, window.location.origin);
-      }, 60);
-    }
+    if (latest3dParams) pushTo3dViewer(latest3dParams);
+    setTimeout(() => notifyViewerResize(), 60);
   }
 }
 
 window.addEventListener('message', (event) => {
-  if (event.origin !== window.location.origin) return;
-  if (event.data && event.data.type === 'VIEWER3D_READY' && latest3dParams) {
+  if (event.origin !== window.location.origin || !event.data || typeof event.data !== 'object') return;
+  if (event.data.type === 'VIEWER3D_READY' && latest3dParams) {
     pushTo3dViewer(latest3dParams);
+  } else if (event.data.type === 'EXIT_MAXIMIZE' && is3dMaximized) {
+    toggle3dMaximize(false);
   }
 });
 
@@ -1102,6 +1200,10 @@ async function downloadPdf() {
 }
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && is3dMaximized) {
+    toggle3dMaximize(false);
+    return;
+  }
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') submitPrediction();
 });
 </script>
