@@ -575,9 +575,9 @@ const MS_STEEL_DENSITY_KG_PER_MM3 = 7850 / 1e9;
 const OIL_DENSITY_KG_PER_LITRE = 0.86;
 
 const PHASE_SPECS = [
-  { id: 'U', label: 'Phase U (R)', hvLead: '1U', lvLead: '2u', colorHex: 0xdc2626, cssColor: '#dc2626' },
-  { id: 'V', label: 'Phase V (Y)', hvLead: '1V', lvLead: '2v', colorHex: 0xd97706, cssColor: '#d97706' },
-  { id: 'W', label: 'Phase W (B)', hvLead: '1W', lvLead: '2w', colorHex: 0x2563eb, cssColor: '#2563eb' },
+  { id: 'U', label: 'Phase U (R)', hvLead: '1U', lvLead: '2u', lv2Lead: '3u', colorHex: 0xdc2626, cssColor: '#dc2626' },
+  { id: 'V', label: 'Phase V (Y)', hvLead: '1V', lvLead: '2v', lv2Lead: '3v', colorHex: 0xd97706, cssColor: '#d97706' },
+  { id: 'W', label: 'Phase W (B)', hvLead: '1W', lvLead: '2w', lv2Lead: '3w', colorHex: 0x2563eb, cssColor: '#2563eb' },
 ];
 
 let activeSpec = { ...PRESETS['25mva'] };
@@ -600,6 +600,7 @@ let selectedClearanceIdx = -1;
 let currentCoreCutPlan = null;
 let currentWindingPlan = null;
 let currentTankPlan = null;
+let currentTerminalSummary = '';
 let focusMode = null;
 let savedLayerVisibility = null;
 
@@ -732,6 +733,9 @@ function makeMaterials(conductor) {
     mandrelMat: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.18, roughness: 0.68 }),
     lvCond: new THREE.MeshStandardMaterial({ map: windTex, bumpMap: windTex, bumpScale: 0.005, color: isCu ? 0xd9823b : 0xdbe0e8, metalness: isCu ? 0.82 : 0.78, roughness: isCu ? 0.25 : 0.28 }),
     hvCond: new THREE.MeshStandardMaterial({ map: windTex, bumpMap: windTex, bumpScale: 0.004, color: isCu ? 0xc2631d : 0xb8c0cc, metalness: isCu ? 0.78 : 0.74, roughness: 0.30 }),
+    copperFlag: new THREE.MeshStandardMaterial({ color: 0xd97724, metalness: 0.88, roughness: 0.22 }),
+    epoxyLv: new THREE.MeshStandardMaterial({ color: 0x7c2d12, metalness: 0.14, roughness: 0.24 }),
+    sightGlass: new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.65, roughness: 0.1, metalness: 0.1 }),
     busbar: new THREE.MeshStandardMaterial({ color: isCu ? 0xd97724 : 0xd1d5db, metalness: 0.88, roughness: 0.20 }),
     pressboard: new THREE.MeshStandardMaterial({ color: 0xd9a875, metalness: 0.04, roughness: 0.80 }),
     tankSolid: new THREE.MeshStandardMaterial({ color: 0xb4bdc6, metalness: 0.36, roughness: 0.46 }),
@@ -940,26 +944,35 @@ function exportCoreCutListCsv() {
 // ---------------------------------------------------------------------------
 function parseVectorGroupClocking(vgRaw) {
   const vg = String(vgRaw || 'Dyn11').trim();
-  const hvConn = vg.startsWith('D') ? 'Delta' : (vg.startsWith('Z') ? 'Zigzag' : 'Star');
-  const rest = vg.slice(1);
-  const lvConn = rest.includes('d') ? 'Delta' : (rest.includes('z') ? 'Zigzag' : 'Star');
-  const hasHvNeutral = vg.toUpperCase().startsWith('YN');
-  const hasLvNeutral = rest.includes('n');
-  const clockMatch = vg.match(/(\d+)/);
-  const clockNum = clockMatch ? parseInt(clockMatch[1], 10) % 12 : 11;
+  const hvMatch = vg.match(/^([DYZ]N?)/);
+  const hvToken = hvMatch ? hvMatch[1] : 'D';
+  const hvConn = hvToken.startsWith('D') ? 'Delta' : (hvToken.startsWith('Z') ? 'Zigzag' : 'Star');
+  const hasHvNeutral = hvToken.includes('N');
+
+  const rest = vg.slice(hvToken.length);
+  const secMatches = [...rest.matchAll(/([dyz])(n?)(\d+)/g)];
+  const mapSec = (c) => (c === 'd' ? 'Delta' : (c === 'z' ? 'Zigzag' : 'Star'));
+
+  const lvConn = secMatches.length > 0 ? mapSec(secMatches[0][1]) : 'Star';
+  const hasLvNeutral = secMatches.some(m => m[2] === 'n');
+  const isDualLv = secMatches.length >= 2;
+  const isZigzagLv = lvConn === 'Zigzag';
+  const clockNum = secMatches.length > 0 ? (parseInt(secMatches[0][3], 10) % 12) : 11;
   const lvShiftDeg = (clockNum * 30) % 360;
 
   let ruleText = '';
-  if (hvConn === 'Star' && lvConn === 'Delta') {
-    ruleText = `${vg}: HV Star (1U2–1V2–1W2 tied to ${hasHvNeutral ? '1N' : 'star point'}) · LV Delta (${clockNum === 11 ? '2u1–2w2, 2v1–2u2, 2w1–2v2 (+30° lead)' : '2u1–2v2, 2v1–2w2, 2w1–2u2 (-30° lag)'})`;
+  if (isDualLv) {
+    ruleText = `${vg} (3-Winding IDT): HV ${hvConn} (1U–1V–1W${hasHvNeutral ? ' + 1N' : ''}) · Dual LV ${lvConn}: LV-1 (2u, 2v, 2w) & LV-2 (3u, 3v, 3w) axially split (${lvShiftDeg}° clock, ${hasLvNeutral ? 'with neutral' : 'ungrounded IT — no neutral'})`;
+  } else if (isZigzagLv) {
+    ruleText = `${vg}: HV ${hvConn} (1U1–1W2, 1V1–1U2, 1W1–1V2) · LV Zigzag (2 split half-windings/limb cross-connected to ${hasLvNeutral ? '2n neutral' : 'star point'}, ${lvShiftDeg}° clock)`;
+  } else if (hvConn === 'Star' && lvConn === 'Delta') {
+    ruleText = `${vg}: HV Star (1U2–1V2–1W2 tied to ${hasHvNeutral ? '1N bushing' : 'star point'}) · LV Delta (${clockNum === 11 ? '2u1–2w2, 2v1–2u2, 2w1–2v2 (+30° lead)' : '2u1–2v2, 2v1–2w2, 2w1–2u2 (-30° lag)'}, no LV neutral)`;
   } else if (hvConn === 'Delta' && lvConn === 'Star') {
-    ruleText = `${vg}: HV Delta (1U1–1W2, 1V1–1U2, 1W1–1V2) · LV Star (2u2–2v2–2w2 tied to ${hasLvNeutral ? '2n' : 'neutral'}, ${lvShiftDeg}° clock)`;
-  } else if (hvConn === 'Delta' && lvConn === 'Delta') {
-    ruleText = `${vg}: Dual Delta · HV (1U1–1W2, 1V1–1U2, 1W1–1V2) · LV parallel/zig-zag (${lvShiftDeg}° clock)`;
+    ruleText = `${vg}: HV Delta (1U1–1W2, 1V1–1U2, 1W1–1V2, no HV neutral) · LV Star (2u2–2v2–2w2 tied to ${hasLvNeutral ? '2n bushing' : 'internal neutral'}, ${lvShiftDeg}° clock)`;
   } else {
     ruleText = `${vg}: HV ${hvConn}${hasHvNeutral ? ' + 1N' : ''} · LV ${lvConn}${hasLvNeutral ? ' + 2n' : ''} (${lvShiftDeg}° clock)`;
   }
-  return { vg, hvConn, lvConn, hasHvNeutral, hasLvNeutral, clockNum, lvShiftDeg, ruleText };
+  return { vg, hvConn, lvConn, hasHvNeutral, hasLvNeutral, isDualLv, isZigzagLv, clockNum, lvShiftDeg, ruleText };
 }
 
 function computeWindingBuildPlan(spec, coilHeightMm) {
@@ -988,12 +1001,16 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
   const hvOdMm = hvIdMm + 2 * hvRadialMm;
   const outerStripMm = coreD < 250 ? 6.0 : 10.0, finishedOdMm = hvOdMm + 2 * outerStripMm;
 
-  const lvCondAreaMm2 = lvWidthMm * lvThkMm, lvLineA = (rating * 1000) / (sqrt3 * lvV);
-  const lvPhaseA = clocking.lvConn === 'Delta' ? lvLineA / sqrt3 : lvLineA;
+  const lvCondAreaMm2 = lvWidthMm * lvThkMm;
+  const lvLineTotalA = (rating * 1000) / (sqrt3 * lvV);
+  const lvLinePerSecA = clocking.isDualLv ? lvLineTotalA * 0.5 : lvLineTotalA;
+  const lvPhaseA = clocking.lvConn === 'Delta' ? lvLinePerSecA / sqrt3 : lvLinePerSecA;
   const lvCurrentDensity = lvPhaseA / Math.max(lvCondAreaMm2, 0.1);
 
   const lvMeanTurnMm = Math.PI * ((lvIdMm + lvOdMm) * 0.5);
-  const lvMassKg = Math.round(3 * lvTurns * lvMeanTurnMm * lvCondAreaMm2 * condDensity);
+  const lvMassKg = Math.round(3 * lvTurns * lvMeanTurnMm * lvCondAreaMm2 * condDensity * (clocking.isDualLv ? 2 : 1));
+
+  
   const hvCondAreaMm2 = hvDiaMm < 15 ? Math.PI * Math.pow(hvDiaMm * 0.5, 2) : hvDiaMm * (hvDiaMm * 0.35);
   const hvMeanTurnMm = Math.PI * ((hvIdMm + hvOdMm) * 0.5);
   const hvMassKg = Math.round(3 * hvTurns * hvMeanTurnMm * hvCondAreaMm2 * CU_DENSITY_KG_PER_MM3);
@@ -1023,6 +1040,7 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
     hvIdMm: Number(hvIdMm.toFixed(1)), hvOdMm: Number(hvOdMm.toFixed(1)),
     finishedOdMm: Number(finishedOdMm.toFixed(1)), lvRadialMm, hvRadialMm,
     lvHvGapMm: Number(lvHvGapMm.toFixed(1)), lvTurns, hvTurns,
+    lvLinePerSecA: Math.round(lvLinePerSecA),
     lvCurrentDensity: Number(lvCurrentDensity.toFixed(2)),
     totalConductorMassKg: lvMassKg + hvMassKg, totalInsulationMassKg: insulMassKg,
     clocking, layers, phases,
@@ -1388,9 +1406,10 @@ function buildBoltRing(parent, radius, yPos, count, boltR, boltH, mat, zCenter =
   inst.instanceMatrix.needsUpdate = true; parent.add(inst);
 }
 
-function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
+function buildBushing(height, radius, sheds, opts, mats) {
+  const { hasCoronaRing = false, isCondenser = false, isCopperPalm = false } = opts || {};
   const g = new THREE.Group();
-  const turretH = height * 0.16, turretR = radius * 1.45;
+  const turretH = height * (isCondenser ? 0.19 : 0.16), turretR = radius * (isCondenser ? 1.55 : 1.42);
   const turret = addCadMesh(g, new THREE.CylinderGeometry(turretR, turretR * 1.12, turretH, 24), mats.tankSolid, { threshold: 35 });
   turret.position.y = turretH * 0.5;
 
@@ -1399,34 +1418,76 @@ function buildBushing(height, radius, sheds, hasCoronaRing, mats) {
   flange.position.y = flangeH * 0.5;
   buildBoltRing(g, turretR * 1.12, flangeH + flangeH * 0.35, 8, radius * 0.12, flangeH * 0.7, mats.boltSteel);
 
-  const bodyH = height * 0.76;
-  const body = addCadMesh(g, new THREE.CylinderGeometry(radius * 0.72, radius * 1.0, bodyH, 24), mats.porcelain, { edges: false });
+  const bodyH = height * (isCondenser ? 0.70 : 0.74);
+  const body = addCadMesh(g, new THREE.CylinderGeometry(radius * 0.74, radius * 1.04, bodyH, 24), mats.porcelain, { edges: false });
   body.position.y = turretH + bodyH * 0.5;
 
   for (let i = 0; i < sheds; i++) {
-    const t = (i + 0.5) / sheds, rOuter = radius * (1.55 - 0.35 * t);
-    const shed = addCadMesh(g, new THREE.CylinderGeometry(rOuter * 0.72, rOuter, (bodyH / sheds) * 0.42, 24), mats.porcelain, { threshold: 42 });
+    const t = (i + 0.5) / sheds;
+    const altScale = (isCondenser && i % 2 === 1) ? 0.86 : 1.0;
+    const rOuter = radius * (1.58 - 0.34 * t) * altScale;
+    const shed = addCadMesh(g, new THREE.CylinderGeometry(rOuter * 0.72, rOuter, (bodyH / sheds) * 0.44, 24), mats.porcelain, { threshold: 42 });
     shed.position.y = turretH + bodyH * t;
   }
 
-  const termH = height * 0.14;
-  const term = addCadMesh(g, new THREE.CylinderGeometry(radius * 0.32, radius * 0.38, termH, 16), mats.metalTrim, { threshold: 35 });
-  term.position.y = turretH + bodyH + termH * 0.5;
-  const palm = addCadMesh(g, new THREE.BoxGeometry(radius * 0.85, termH * 0.45, radius * 0.18), mats.metalTrim);
-  palm.position.y = turretH + bodyH + termH * 0.92;
+  let topY = turretH + bodyH;
+  if (isCondenser) {
+    const domeH = height * 0.08;
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.86, radius * 0.86, domeH * 0.55, 20), mats.sightGlass);
+    glass.position.y = topY + domeH * 0.28; g.add(glass);
+    const cap = addCadMesh(g, new THREE.CylinderGeometry(radius * 0.92, radius * 0.92, domeH * 0.55, 20), mats.metalTrim, { threshold: 35 });
+    cap.position.y = topY + domeH * 0.82;
+    topY += domeH;
+  }
+
+  const termH = height * 0.13, termMat = isCopperPalm ? mats.copperFlag : mats.metalTrim;
+  const term = addCadMesh(g, new THREE.CylinderGeometry(radius * 0.32, radius * 0.38, termH, 16), termMat, { threshold: 35 });
+  term.position.y = topY + termH * 0.5;
+  const palm = addCadMesh(g, new THREE.BoxGeometry(radius * 0.95, termH * 0.52, radius * 0.22), termMat);
+  palm.position.y = topY + termH * 0.95;
 
   if (hasCoronaRing) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 2.5, radius * 0.30, 14, 32), mats.metalTrim);
-    ring.rotation.x = Math.PI / 2; ring.position.y = turretH + bodyH + termH * 0.18; ring.castShadow = true; g.add(ring);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 2.45, radius * 0.28, 14, 32), mats.metalTrim);
+    ring.rotation.x = Math.PI / 2; ring.position.y = topY + termH * 0.18; ring.castShadow = true; g.add(ring);
     for (let s = 0; s < 3; s++) {
       const ang = (s / 3) * Math.PI * 2;
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.1, radius * 0.1, radius * 2.3, 8), mats.metalTrim);
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.09, radius * 0.09, radius * 2.3, 8), mats.metalTrim);
       strut.rotation.z = Math.PI / 2; strut.rotation.y = ang;
-      strut.position.set(Math.cos(ang) * radius * 1.25, turretH + bodyH + termH * 0.18, Math.sin(ang) * radius * 1.25);
+      strut.position.set(Math.cos(ang) * radius * 1.22, topY + termH * 0.18, Math.sin(ang) * radius * 1.22);
       g.add(strut);
     }
   }
   return g;
+}
+
+function buildLvBusDuctBank(boxW, boxH, boxD, labels, phaseColors, mats, labelParent, worldOrigin, tiltX) {
+  const bank = new THREE.Group();
+  addCadMesh(bank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid).position.set(0, 0, boxD * 0.5);
+  addCadMesh(bank, new THREE.BoxGeometry(boxW * 1.08, boxH * 1.12, boxD * 0.14), mats.coreClamp).position.set(0, 0, boxD * 0.96);
+
+  const count = labels.length, span = boxW * 0.72;
+  const insR = Math.min(boxH * 0.24, (span / Math.max(count, 1)) * 0.28), insL = boxD * 0.42;
+
+  for (let i = 0; i < count; i++) {
+    const lx = count === 1 ? 0 : (-span * 0.5 + (i / (count - 1)) * span);
+    const collar = addCadMesh(bank, new THREE.CylinderGeometry(insR * 1.15, insR * 1.22, insL * 0.35, 18), mats.epoxyLv, { threshold: 35 });
+    collar.rotation.x = Math.PI / 2; collar.position.set(lx, 0, boxD + insL * 0.18);
+
+    for (let r = 0; r < 2; r++) {
+      const rib = addCadMesh(bank, new THREE.CylinderGeometry(insR * 1.42, insR * 1.42, insL * 0.14, 18), mats.epoxyLv, { threshold: 40 });
+      rib.rotation.x = Math.PI / 2; rib.position.set(lx, 0, boxD + insL * (0.42 + r * 0.28));
+    }
+
+    const bladeLen = boxD * 0.72, bladeH = insR * 2.1, bladeT = Math.max(0.008, insR * 0.34);
+    for (const dx of [-bladeT * 0.9, bladeT * 0.9]) {
+      addCadMesh(bank, new THREE.BoxGeometry(bladeT, bladeH, bladeLen), mats.copperFlag).position.set(lx + dx, 0, boxD + insL + bladeLen * 0.46);
+    }
+
+    const tipLocal = new THREE.Vector3(lx, bladeH * 0.72, boxD + insL + bladeLen * 0.85);
+    tipLocal.applyAxisAngle(new THREE.Vector3(1, 0, 0), tiltX).add(worldOrigin);
+    addLeadBadge(labelParent, tipLocal, labels[i], phaseColors[i]);
+  }
+  return bank;
 }
 
 // ---------------------------------------------------------------------------
@@ -1470,10 +1531,13 @@ function buildTransformer(spec, reframeCamera = false) {
   const coreBottomY = tankBaseY + 0.04, limbCenterY = coreBottomY + yokeH + windowH * 0.5;
   const totalCoreH = yokeH * 2 + windowH;
 
-  const hasHvNeutral = vg.toUpperCase().startsWith('YN'), hasLvNeutral = vg.slice(1).includes('n');
-  const neutralDeckBonus = (hasHvNeutral || hasLvNeutral) ? coreW * 0.42 : 0;
+  const clocking = currentWindingPlan.clocking;
+  const hasHvNeutral = clocking.hasHvNeutral, hasLvNeutral = clocking.hasLvNeutral, isDualLv = clocking.isDualLv;
+  const isHighCurrentLv = lvKv <= 1.2 && currentWindingPlan.lvLinePerSecA >= 900;
+
+  const neutralDeckBonus = (hasHvNeutral || hasLvNeutral) ? coreW * 0.95 : (isDualLv ? coreW * 0.55 : 0);
   const tankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 1.05 + neutralDeckBonus;
-  const tankD = Math.max(hvOuterR * 2 + coreW * 1.05, coreW * 2.1);
+  const tankD = Math.max(hvOuterR * 2 + coreW * 1.15, coreW * 2.35);
   const tankH = totalCoreH + coreW * 0.68, wallT = Math.max(0.014, coreW * 0.045);
 
   groups = {
@@ -1482,6 +1546,7 @@ function buildTransformer(spec, reframeCamera = false) {
     radiatorsRight: new THREE.Group(), bushings: new THREE.Group(), coreDims: new THREE.Group(),
     windingDims: new THREE.Group(), leadLabels: new THREE.Group(), cogMarker: new THREE.Group(),
     clearanceZones: new THREE.Group(),
+    
   };
   Object.values(groups).forEach(g => rootGroup.add(g));
 
@@ -1546,18 +1611,22 @@ function buildTransformer(spec, reframeCamera = false) {
   const mandrelGeo = new THREE.ExtrudeGeometry(mandrelShape, { depth: windingH * 1.08, bevelEnabled: false, curveSegments: 36 });
   mandrelGeo.rotateX(-Math.PI / 2);
 
+  const isSplitLv = isDualLv || clocking.isZigzagLv;
+  const splitGap = isSplitLv ? windingH * 0.08 : 0;
+  const lvSectionH = isSplitLv ? (windingH - splitGap) * 0.5 : windingH;
+
   const lvShape = new THREE.Shape();
   lvShape.absarc(0, 0, lvOuterR, 0, Math.PI * 2, false);
   const lvHole = new THREE.Path(); lvHole.absarc(0, 0, lvInnerR, 0, Math.PI * 2, true);
   lvShape.holes.push(lvHole);
-  const lvExtrude = new THREE.ExtrudeGeometry(lvShape, { depth: windingH, bevelEnabled: false, curveSegments: 36 });
+  const lvExtrude = new THREE.ExtrudeGeometry(lvShape, { depth: lvSectionH, bevelEnabled: false, curveSegments: 36 });
   lvExtrude.rotateX(-Math.PI / 2);
 
   const barrierR = lvOuterR + lvHvGap * 0.5;
   const barrierGeo = new THREE.CylinderGeometry(barrierR, barrierR, windingH * 1.06, 36, 1, true);
   const barrierMat = mats.pressboard.clone(); barrierMat.side = THREE.DoubleSide;
 
-  const coverY = tankBaseY + tankH, bushTopY = coverY + wallT * 1.4, lvZ = tankD * 0.24, hvZ = -tankD * 0.22;
+  const coverY = tankBaseY + tankH, bushTopY = coverY + wallT * 1.4, lvZ = tankD * 0.28, hvZ = -tankD * 0.26;
   const jogY = topYokeY + yokeH * 0.56;
   const phaseMats = [mats.phaseU, mats.phaseV, mats.phaseW];
 
@@ -1569,12 +1638,23 @@ function buildTransformer(spec, reframeCamera = false) {
     mandrel.userData.pickTarget = { bay: 'winding', layerKey: 'mandrel', limbIdx: i };
     windingSelectableMeshes.push({ mesh: mandrel, defaultMat: mats.mandrelMat, layerKey: 'mandrel', limbIdx: i });
 
-    const lvCoil = addCadMesh(groups.lv, lvExtrude, mats.lvCond, { threshold: 40 });
-    lvCoil.position.set(lx, limbCenterY - windingH * 0.5, 0);
-    lvCoil.userData.pickTarget = { bay: 'winding', layerKey: 'lv', limbIdx: i };
-    windingSelectableMeshes.push({ mesh: lvCoil, defaultMat: mats.lvCond, layerKey: 'lv', limbIdx: i });
+    if (isSplitLv) {
+      for (const yPos of [limbCenterY - windingH * 0.5, limbCenterY + splitGap * 0.5]) {
+        const lvHalf = addCadMesh(groups.lv, lvExtrude, mats.lvCond, { threshold: 40 });
+        lvHalf.position.set(lx, yPos, 0);
+        lvHalf.userData.pickTarget = { bay: 'winding', layerKey: 'lv', limbIdx: i };
+        windingSelectableMeshes.push({ mesh: lvHalf, defaultMat: mats.lvCond, layerKey: 'lv', limbIdx: i });
+      }
+      const midRing = addCadMesh(groups.lv, new THREE.CylinderGeometry(lvOuterR * 1.04, lvOuterR * 1.04, splitGap * 0.72, 32), mats.pressboard, { threshold: 40 });
+      midRing.position.set(lx, limbCenterY, 0);
+    } else {
+      const lvCoil = addCadMesh(groups.lv, lvExtrude, mats.lvCond, { threshold: 40 });
+      lvCoil.position.set(lx, limbCenterY - windingH * 0.5, 0);
+      lvCoil.userData.pickTarget = { bay: 'winding', layerKey: 'lv', limbIdx: i };
+      windingSelectableMeshes.push({ mesh: lvCoil, defaultMat: mats.lvCond, layerKey: 'lv', limbIdx: i });
+    }
 
-    for (const ySign of [-1, 1]) {
+   for (const ySign of [-1, 1]) {
       const ring = addCadMesh(groups.lv, new THREE.CylinderGeometry(lvOuterR * 1.03, lvOuterR * 1.03, coreW * 0.08, 32), mats.pressboard, { threshold: 40 });
       ring.position.set(lx, limbCenterY + ySign * (windingH * 0.5 + coreW * 0.04), 0);
     }
@@ -1848,34 +1928,100 @@ function buildTransformer(spec, reframeCamera = false) {
   }
 
   // 7. HV & LV Bushings + Cantilevered Oil Conservator Tank
-  const hvHeight = Math.max(coreW * 1.15, Math.min(tankH * 1.35, (0.35 + Math.sqrt(hvKv) * 0.14) * (coreW / 0.38)));
-  const hvRadius = Math.max(0.028, coreW * 0.12), hvSheds = Math.min(20, Math.max(6, Math.round(bil / 75))), isEHV = hvKv >= 110;
+  // 7. Vector-Group-Accurate HV & LV Bushings / High-Current Bus-Ducts
+  const isCondenserHv = hvKv >= 60, isEHV = hvKv >= 110;
+  const hvHeight = Math.max(coreW * 1.25, Math.min(tankH * 1.4, (0.38 + Math.sqrt(hvKv) * 0.15) * (coreW / 0.38)));
+  const hvRadius = Math.max(0.032, coreW * (isCondenserHv ? 0.145 : 0.122));
+  const hvSheds = hvKv >= 220 ? 22 : (hvKv >= 110 ? 18 : (hvKv >= 60 ? 14 : (hvKv >= 22 ? 9 : 6)));
 
+  const hvShiftX = hasHvNeutral ? -coreW * 0.25 : 0;
   for (let i = 0; i < 3; i++) {
-    const b = buildBushing(hvHeight, hvRadius, hvSheds, isEHV, mats);
-    b.position.set(limbXs[i] * 0.9, bushTopY, hvZ);
-    if (isEHV) { b.rotation.z = (1 - i) * 0.10; b.rotation.x = -0.06; }
+    const bx = limbXs[i] * 0.9 + hvShiftX;
+    const b = buildBushing(hvHeight, hvRadius, hvSheds, { hasCoronaRing: isEHV, isCondenser: isCondenserHv }, mats);
+    b.position.set(bx, bushTopY, hvZ);
+    if (isEHV) { b.rotation.z = (1 - i) * 0.10; b.rotation.x = -0.07; }
+    else if (isCondenserHv) { b.rotation.x = -0.05; }
     groups.bushings.add(b);
+    addLeadBadge(groups.leadLabels, new THREE.Vector3(bx, bushTopY + hvHeight * 1.12, hvZ), PHASE_SPECS[i].hvLead, PHASE_SPECS[i].cssColor);
   }
+
+  // HV Neutral (1N) on +X side (clear of conservator on -X)
   if (hasHvNeutral) {
-    const bn = buildBushing(hvHeight * 0.48, hvRadius * 0.74, Math.max(5, Math.round(hvSheds * 0.5)), false, mats);
-    bn.position.set(Math.max(-(tankW * 0.5 - hvRadius * 2.4), -(limbSpacing * 0.9 + hvRadius * 3.8)), bushTopY, hvZ * 0.35);
+    const nH = hvHeight * 0.56, nR = hvRadius * 0.80;
+    const bn = buildBushing(nH, nR, Math.max(5, Math.round(hvSheds * 0.55)), { isCondenser: false }, mats);
+    const nx = Math.min(tankW * 0.5 - nR * 2.5, limbSpacing * 0.9 + hvShiftX + Math.max(hvRadius * 4.4, coreW * 0.72));
+    bn.position.set(nx, bushTopY, hvZ);
     groups.bushings.add(bn);
+    addLeadBadge(groups.leadLabels, new THREE.Vector3(nx, bushTopY + nH * 1.15, hvZ), '1N', '#1e293b');
   }
 
-  const lvHeight = Math.max(coreW * 0.55, Math.min(hvHeight * 0.48, (0.2 + Math.sqrt(lvKv) * 0.12) * (coreW / 0.38)));
-  const lvRadius = Math.max(0.022, coreW * 0.085), lvSheds = Math.min(10, Math.max(4, Math.round(lvKv * 0.6 + 4)));
-  for (let i = 0; i < 3; i++) {
-    const b = buildBushing(lvHeight, lvRadius, lvSheds, false, mats);
-    b.position.set(limbXs[i] * 0.72, bushTopY, lvZ);
-    groups.bushings.add(b);
-  }
-  if (hasLvNeutral) {
-    const bnLv = buildBushing(lvHeight * 0.88, lvRadius * 0.9, Math.max(4, lvSheds - 1), false, mats);
-    bnLv.position.set(Math.max(-(tankW * 0.5 - lvRadius * 2.2), -(limbSpacing * 0.72 + lvRadius * 3.8)), bushTopY, lvZ);
-    groups.bushings.add(bnLv);
-  }
+  const hvCountStr = hasHvNeutral ? '4 HV (3+1N)' : '3 HV';
 
+  if (isHighCurrentLv) {
+    // High-current LV (<= 1.2 kV & >= 900 A): front cover-flange bus-duct boxes with copper flag palms
+    const ductH = Math.max(0.14, coreW * 0.42), ductD = Math.max(0.14, coreW * 0.36);
+    const ductY = coverY + coverT * 0.45, ductZ = coverD * 0.5 - ductD * 0.12, tiltX = 0.24;
+
+    if (isDualLv) {
+      const eachW = tankW * 0.40, offsetX = tankW * 0.24;
+      const b1Labels = hasLvNeutral ? ['2u', '2v', '2w', '2n'] : ['2u', '2v', '2w'];
+      const b2Labels = hasLvNeutral ? ['3u', '3v', '3w', '3n'] : ['3u', '3v', '3w'];
+      const bColors = hasLvNeutral ? ['#dc2626', '#d97706', '#2563eb', '#1e293b'] : ['#dc2626', '#d97706', '#2563eb'];
+
+      const bank1 = buildLvBusDuctBank(eachW, ductH, ductD, b1Labels, bColors, mats, groups.leadLabels, new THREE.Vector3(-offsetX, ductY, ductZ), tiltX);
+      bank1.position.set(-offsetX, ductY, ductZ); bank1.rotation.x = tiltX; groups.bushings.add(bank1);
+
+      const bank2 = buildLvBusDuctBank(eachW, ductH, ductD, b2Labels, bColors, mats, groups.leadLabels, new THREE.Vector3(offsetX, ductY, ductZ), tiltX);
+      bank2.position.set(offsetX, ductY, ductZ); bank2.rotation.x = tiltX; groups.bushings.add(bank2);
+
+      currentTerminalSummary = `${hvCountStr} · ${b1Labels.length + b2Labels.length} LV Flags (2×Bus-Duct)`;
+    } else {
+      const labels = hasLvNeutral ? ['2u', '2v', '2w', '2n'] : ['2u', '2v', '2w'];
+      const colors = hasLvNeutral ? ['#dc2626', '#d97706', '#2563eb', '#1e293b'] : ['#dc2626', '#d97706', '#2563eb'];
+      const bank = buildLvBusDuctBank(tankW * 0.62, ductH, ductD, labels, colors, mats, groups.leadLabels, new THREE.Vector3(0, ductY, ductZ), tiltX);
+      bank.position.set(0, ductY, ductZ); bank.rotation.x = tiltX; groups.bushings.add(bank);
+
+      currentTerminalSummary = `${hvCountStr} · ${labels.length} LV Flags (Bus-Duct)`;
+    }
+  } else {
+    // Standard top-mounted LV porcelain bushings (low-current <= 1 kV or MV 3.3–33 kV)
+    const lvHeight = lvKv <= 1.1
+      ? Math.max(coreW * 0.42, 0.14)
+      : Math.max(coreW * 0.58, Math.min(hvHeight * 0.50, (0.22 + Math.sqrt(lvKv) * 0.12) * (coreW / 0.38)));
+    const lvRadius = Math.max(0.024, coreW * (lvKv <= 1.1 ? 0.095 : 0.088));
+    const lvSheds = lvKv <= 1.1 ? 3 : (lvKv <= 12 ? 5 : Math.min(10, Math.round(lvKv * 0.35 + 4)));
+
+    if (isDualLv) {
+      const halfSpan = tankW * 0.42;
+      const bank1Xs = [-halfSpan, -halfSpan * 0.62, -halfSpan * 0.24];
+      const bank2Xs = [halfSpan * 0.24, halfSpan * 0.62, halfSpan];
+      for (let i = 0; i < 3; i++) {
+        const b1 = buildBushing(lvHeight, lvRadius * 0.92, lvSheds, { isCopperPalm: lvKv <= 1.1 }, mats);
+        b1.position.set(bank1Xs[i], bushTopY, lvZ); groups.bushings.add(b1);
+        addLeadBadge(groups.leadLabels, new THREE.Vector3(bank1Xs[i], bushTopY + lvHeight * 1.18, lvZ), PHASE_SPECS[i].lvLead, PHASE_SPECS[i].cssColor);
+
+        const b2 = buildBushing(lvHeight, lvRadius * 0.92, lvSheds, { isCopperPalm: lvKv <= 1.1 }, mats);
+        b2.position.set(bank2Xs[i], bushTopY, lvZ); groups.bushings.add(b2);
+        addLeadBadge(groups.leadLabels, new THREE.Vector3(bank2Xs[i], bushTopY + lvHeight * 1.18, lvZ), PHASE_SPECS[i].lv2Lead, PHASE_SPECS[i].cssColor);
+      }
+      currentTerminalSummary = `${hvCountStr} · 6 LV (2×3-Ph)`;
+    } else {
+      const lvShiftX = hasLvNeutral ? -coreW * 0.24 : 0;
+      for (let i = 0; i < 3; i++) {
+        const bx = limbXs[i] * 0.72 + lvShiftX;
+        const b = buildBushing(lvHeight, lvRadius, lvSheds, { isCopperPalm: lvKv <= 1.1 }, mats);
+        b.position.set(bx, bushTopY, lvZ); groups.bushings.add(b);
+        addLeadBadge(groups.leadLabels, new THREE.Vector3(bx, bushTopY + lvHeight * 1.18, lvZ), PHASE_SPECS[i].lvLead, PHASE_SPECS[i].cssColor);
+      }
+      if (hasLvNeutral) {
+        const bnLv = buildBushing(lvHeight * 0.90, lvRadius * 0.92, Math.max(3, lvSheds - 1), { isCopperPalm: lvKv <= 1.1 }, mats);
+        const nx = Math.min(tankW * 0.5 - lvRadius * 2.4, limbSpacing * 0.72 + lvShiftX + Math.max(lvRadius * 4.2, coreW * 0.62));
+        bnLv.position.set(nx, bushTopY, lvZ); groups.bushings.add(bnLv);
+        addLeadBadge(groups.leadLabels, new THREE.Vector3(nx, bushTopY + lvHeight * 1.12, lvZ), '2n', '#1e293b');
+      }
+      currentTerminalSummary = `${hvCountStr} · ${hasLvNeutral ? '4 LV (3+2n)' : '3 LV'}`;
+    }
+  }
   const consR = Math.max(0.11, tankH * 0.13), consL = Math.max(tankD * 0.74, coreW * 1.9);
   const consX = -(tankW * 0.5 + flangeOverhang + consR * 1.15), consY = bushTopY + tankH * 0.42, consZ = -tankD * 0.12;
   const conservator = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR, consR, consL, 28), mats.tankSolid, { threshold: 35 });
@@ -1979,6 +2125,7 @@ function buildTransformer(spec, reframeCamera = false) {
 
   applyAssemblyAndTransforms();
   updateHud(spec);
+  
   if (reframeCamera) setCameraView('iso');
 }
 
@@ -2183,6 +2330,7 @@ function setCameraView(preset) {
 }
 
 function updateHud(spec) {
+  
   const rating = Number(spec.rating) || 0;
   const hvKv = ((Number(spec.hvVolt) || 0) / 1000).toFixed(1).replace(/\.0$/, '');
   const lvKv = ((Number(spec.lvVolt) || 0) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
@@ -2206,7 +2354,7 @@ function updateHud(spec) {
     ['Core Stack', coreSummary],
     ['Coil Build', coilSummary],
     ['Tank & Audit', tankSummary],
-    ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],
+    ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],['Terminals', currentTerminalSummary || '—'],
   ];
   if (spec.totalCost) rows.push(['Est. Cost', spec.totalCost]);
   document.getElementById('hudGrid').innerHTML = rows.map(([k, v]) => `<div class="hud-k">${k}</div><div class="hud-v">${v}</div>`).join('');
