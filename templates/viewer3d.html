@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.4)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.5)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -260,7 +260,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.4</p>
+        <p>Parametric Transformer Visualizer · v4.5</p>
       </div>
     </div>
 
@@ -1536,8 +1536,11 @@ function buildTransformer(spec, reframeCamera = false) {
   const cooling = String(spec.cooling || 'ONAN').toUpperCase();
 
   const coreW = Math.max(100, Number(spec.coreWidth) || 220) * mmToM;
-  const windingH = coreW * 2.35, yokeH = coreW;
-  const windowH = Number(spec.windowHeight) > 0 ? Math.max(windingH * 1.08, Number(spec.windowHeight) * mmToM) : (windingH + coreW * 0.45);
+  const yokeH = coreW;
+  const baseWindingH = coreW * 2.35;
+  const rawWindowH = Number(spec.windowHeight) > 0 ? Number(spec.windowHeight) * mmToM : (baseWindingH + coreW * 0.45);
+  const windowH = Math.max(baseWindingH * 1.15, Math.min(rawWindowH, coreW * 3.65));
+  const windingH = Math.min(windowH * 0.84, Math.max(baseWindingH, windowH - coreW * 0.42));
 
   currentWindingPlan = computeWindingBuildPlan(spec, windingH / mmToM);
   renderWindingBayUI(currentWindingPlan);
@@ -1715,8 +1718,48 @@ function buildTransformer(spec, reframeCamera = false) {
     const busW = Math.max(0.016, coreW * 0.085), busT = Math.max(0.006, coreW * 0.028);
     const coilTopY = limbCenterY + windingH * 0.5;
     const riserZ = Math.max(lvOuterR * 0.95, coreW * 0.62), targetX = lx * 0.72;
-    if (isHighCurrentLv) {
-      // Route LV copper bars straight up and forward into the upper front wall LV bus-duct throat
+    if (isHighCurrentLv && isDualLv) {
+      // Dual-LV (Dy11y11 IDT): separate upper-coil (2u-2w -> left box) & lower-coil (3u-3w -> right box) riser sets
+      const frontInnerZ = tankD * 0.5 - wallT;
+      const eachW = tankW * 0.40, offsetX = tankW * 0.24;
+      const targetX1 = -offsetX + (i - 1) * (eachW * 0.36);
+      const targetX2 =  offsetX + (i - 1) * (eachW * 0.36);
+      const upperBusY = ductY + ductH * 0.16;
+      const lowerBusY = ductY - ductH * 0.16;
+
+      // Upper LV coil -> Left bus-duct (2u, 2v, 2w)
+      const upZ = riserZ;
+      const upVertH = Math.max(0.02, upperBusY - coilTopY);
+      addCadMesh(groups.risers, new THREE.BoxGeometry(busW, upVertH, busT), mats.busbar)
+        .position.set(lx, coilTopY + upVertH * 0.5, upZ);
+      const upSpanX = Math.abs(targetX1 - lx);
+      if (upSpanX > 0.004) {
+        addCadMesh(groups.risers, new THREE.BoxGeometry(upSpanX + busW, busT, busT * 1.15), mats.busbar)
+          .position.set((lx + targetX1) * 0.5, upperBusY, upZ);
+      }
+      const upRunZ = Math.max(0.02, frontInnerZ - upZ);
+      addCadMesh(groups.risers, new THREE.BoxGeometry(busW, busT, upRunZ), mats.busbar)
+        .position.set(targetX1, upperBusY, upZ + upRunZ * 0.5);
+
+      // Lower LV coil -> Right bus-duct (3u, 3v, 3w), staggered forward in Z to clear upper coil & risers
+      const lowTapY = limbCenterY - splitGap * 0.5;
+      const lowZ = Math.min(frontInnerZ - busT * 2.5, Math.max(hvOuterR + coreW * 0.06, upZ + busT * 3.0));
+      const lowStubZ = Math.max(0.02, lowZ - lvOuterR * 0.92);
+      addCadMesh(groups.risers, new THREE.BoxGeometry(busW, busT, lowStubZ), mats.copperFlag)
+        .position.set(lx, lowTapY, lvOuterR * 0.92 + lowStubZ * 0.5);
+      const lowVertH = Math.max(0.02, lowerBusY - lowTapY);
+      addCadMesh(groups.risers, new THREE.BoxGeometry(busW, lowVertH, busT), mats.copperFlag)
+        .position.set(lx, lowTapY + lowVertH * 0.5, lowZ);
+      const lowSpanX = Math.abs(targetX2 - lx);
+      if (lowSpanX > 0.004) {
+        addCadMesh(groups.risers, new THREE.BoxGeometry(lowSpanX + busW, busT, busT * 1.15), mats.copperFlag)
+          .position.set((lx + targetX2) * 0.5, lowerBusY, lowZ);
+      }
+      const lowRunZ = Math.max(0.02, frontInnerZ - lowZ);
+      addCadMesh(groups.risers, new THREE.BoxGeometry(busW, busT, lowRunZ), mats.copperFlag)
+        .position.set(targetX2, lowerBusY, lowZ + lowRunZ * 0.5);
+    } else if (isHighCurrentLv) {
+      // Single high-current LV: route LV copper bars straight up and forward into the upper front wall LV bus-duct throat
       const frontInnerZ = tankD * 0.5 - wallT;
       const vertH = Math.max(0.02, ductY - coilTopY);
       const riserVert = addCadMesh(groups.risers, new THREE.BoxGeometry(busW, vertH, busT), mats.busbar);
@@ -2158,11 +2201,13 @@ function buildTransformer(spec, reframeCamera = false) {
 
   renderTankBayUI(currentTankPlan);
 
-  // Camera Bounds & Grid Scaling
+  // Camera Bounds & Grid Scaling (centered on full assembly bbox including HV bushing tips)
   const bbox = new THREE.Box3().setFromObject(rootGroup);
+  const size = new THREE.Vector3(); bbox.getSize(size);
   const sphere = new THREE.Sphere(); bbox.getBoundingSphere(sphere);
-  const radius = Math.max(sphere.radius, 0.5), focusY = tankBaseY + tankH * 0.30;
-  modelBounds = { center: sphere.center.clone(), focusY, radius, scaleUnit: Math.max(tankH, tankW * 0.6), tankH };
+  const radius = Math.max(sphere.radius, 0.5);
+  const focusY = (bbox.min.y + bbox.max.y) * 0.5;
+  modelBounds = { center: sphere.center.clone(), size, focusY, radius, scaleUnit: Math.max(tankH, tankW * 0.6), tankH };
 
   const gridScale = Math.max(0.25, radius / 4.5);
   grid.scale.set(gridScale, 1, gridScale);
@@ -2372,11 +2417,26 @@ function applyTheme(dark) {
 }
 
 function setCameraView(preset) {
-  const c = modelBounds.center, r = modelBounds.radius, fy = modelBounds.focusY ?? (c.y * 0.45);
-  if (preset === 'front') { controls.target.set(0, fy, 0); camera.position.set(0, fy + r * 0.12, r * 2.15); }
-  else if (preset === 'top') { controls.target.set(0, fy, 0); camera.position.set(0, fy + r * 2.35, r * 0.25); }
-  else if (preset === 'windings') { controls.target.set(0, fy * 1.15, 0); camera.position.set(r * 0.45, fy * 1.25, r * 1.25); }
-  else { controls.target.set(0, fy, 0); camera.position.set(r * 1.28, fy + r * 0.72, r * 1.48); }
+  const c = modelBounds.center, r = modelBounds.radius, fy = modelBounds.focusY ?? c.y;
+  const vFovRad = THREE.MathUtils.degToRad(camera.fov);
+  const aspect = Math.max(camera.aspect || 1, 0.5);
+  const hFovRad = 2 * Math.atan(Math.tan(vFovRad * 0.5) * aspect);
+  const fitDist = (r / Math.sin(Math.min(vFovRad, hFovRad) * 0.5)) * 0.94;
+
+  if (preset === 'front') {
+    controls.target.set(0, fy, 0);
+    camera.position.set(0, fy + r * 0.08, fitDist * 0.98);
+  } else if (preset === 'top') {
+    controls.target.set(0, fy, 0);
+    camera.position.set(0, fy + fitDist * 1.04, r * 0.18);
+  } else if (preset === 'windings') {
+    const wY = fy * 0.82;
+    controls.target.set(0, wY, 0);
+    camera.position.set(r * 0.42, wY + r * 0.12, fitDist * 0.62);
+  } else {
+    controls.target.set(0, fy, 0);
+    camera.position.set(fitDist * 0.58, fy + fitDist * 0.28, fitDist * 0.76);
+  }
   controls.update();
 }
 
