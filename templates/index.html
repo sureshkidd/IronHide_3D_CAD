@@ -981,7 +981,7 @@ function renderResults(data, reqPayload) {
     `${subPrefix}${spec.Rating} kVA · ${spec.HV_Line_Voltage/1000}/${spec.LV_Line_Voltage/1000} kV · 3-Ph · ${spec.Vector_Group} · ${spec.Cooling_Type} (${spec.Conductor_Material}/${spec.Core_Grade})`;
   document.getElementById('costAmount').textContent = formatINR(hCost);
   document.getElementById('costLakh').textContent =
-    `${formatLakhsCrores(hCost, false)}  |  MLP: ${formatLakhsCrores(mCost, true)}`;
+    `${formatLakhsCrores(hCost, false)}  |  Hybrid (Final)`;
 
   document.getElementById('specTable').innerHTML = `
     <tr>
