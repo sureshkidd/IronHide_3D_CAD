@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.2)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -261,7 +261,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9</p>
+        <p>Parametric Transformer Visualizer · v4.9.2</p>
       </div>
     </div>
 
@@ -1061,24 +1061,28 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
 
   const shopTakeoff = [
     {
+      filterKey: 'lv',
       item: `LV Strip (${isCu ? 'Cu' : 'Al'})`,
       specStr: `${lvStrandWidthMm}×${lvThkMm.toFixed(1)} mm × ${parallelStrands}P · Edge ${lvEdgeMm} mm`,
       lenM: Number(((3 * lvTurns * lvMeanTurnMm * (clocking.isDualLv ? 2 : 1)) / 1000).toFixed(1)),
       massKg: lvMassKg,
     },
     {
+      filterKey: 'hv',
       item: 'HV Disc Cond. (Cu)',
       specStr: `${hvDiaMm < 15 ? 'Ø ' + hvDiaMm.toFixed(1) + ' mm wire' : hvDiaMm.toFixed(1) + ' mm strip'} · ~${turnsPerDisc}T/disc`,
       lenM: Number(((3 * hvTurns * hvMeanTurnMm) / 1000).toFixed(1)),
       massKg: hvMassKg,
     },
     {
+      filterKey: 'lv_leads',
       item: 'LV Leads & Jumpers',
       specStr: `${clocking.lvConn} (${clocking.lvShiftDeg}°)${clocking.hasLvNeutral ? ' + 2n' : ''}`,
       lenM: lvLeadLenM,
       massKg: lvLeadMassKg,
     },
     {
+      filterKey: 'hv_leads',
       item: 'HV + Tap 1–5 Leads',
       specStr: `${clocking.hvConn} · 5 off-circuit taps/ph`,
       lenM: Number((hvLeadLenM + tapLeadLenM).toFixed(2)),
@@ -1112,11 +1116,14 @@ function applyWindingSelection() {
   }
   document.querySelectorAll('#radialBuildBody tr').forEach((tr) => tr.classList.toggle('selected', Boolean(selectedWindingFilter && selectedWindingFilter.kind === 'layer' && selectedWindingFilter.value === tr.dataset.layer)));
   document.querySelectorAll('#leadPhasingBody tr').forEach((tr) => tr.classList.toggle('selected', Boolean(selectedWindingFilter && selectedWindingFilter.kind === 'phase' && selectedWindingFilter.value === Number(tr.dataset.phase))));
+  document.querySelectorAll('#shopLeadTakeoffBody tr').forEach((tr) => tr.classList.toggle('selected', Boolean(selectedWindingFilter && selectedWindingFilter.kind === 'layer' && selectedWindingFilter.value === tr.dataset.filterKey)));
   const insp = document.getElementById('windingInspector'), txt = document.getElementById('windingInspectorText');
   if (selectedWindingFilter && currentWindingPlan) {
     if (selectedWindingFilter.kind === 'layer') {
       const layer = currentWindingPlan.layers.find(l => l.key === selectedWindingFilter.value);
       if (layer) { txt.textContent = `${layer.name}: ID Ø ${layer.innerDiaMm} mm -> OD Ø ${layer.outerDiaMm} mm · ${layer.detail}`; insp.classList.add('visible'); return; }
+      const takeoff = (currentWindingPlan.shopTakeoff || []).find(s => s.filterKey === selectedWindingFilter.value);
+      if (takeoff) { txt.textContent = `${takeoff.item}: ${takeoff.specStr} · Est. ${takeoff.lenM} m · ${takeoff.massKg.toLocaleString('en-IN')} kg`; insp.classList.add('visible'); return; }
     } else if (selectedWindingFilter.kind === 'phase') {
       const ph = currentWindingPlan.phases[selectedWindingFilter.value];
       if (ph) { txt.textContent = `${ph.label}: HV ${ph.hvLead} (${ph.hvTurns}T @ ${ph.hvAngle}°) · LV ${ph.lvLead} (${ph.lvTurns}T @ ${ph.lvAngle}°) · Taps: ${ph.taps[0].turns}–${ph.taps[4].turns}T`; insp.classList.add('visible'); return; }
@@ -1159,10 +1166,11 @@ function renderWindingBayUI(plan) {
   `).join('');
   document.querySelectorAll('#leadPhasingBody tr').forEach((tr) => tr.addEventListener('click', () => selectWindingFilter('phase', Number(tr.dataset.phase))));
   document.getElementById('shopLeadTakeoffBody').innerHTML = (plan.shopTakeoff || []).map((row) => `
-    <tr>
+    <tr data-filter-key="${row.filterKey}">
       <td>${row.item}</td><td>${row.specStr}</td><td>${row.lenM}</td><td>${row.massKg.toLocaleString('en-IN')}</td>
     </tr>
   `).join('');
+  document.querySelectorAll('#shopLeadTakeoffBody tr').forEach((tr) => tr.addEventListener('click', () => selectWindingFilter('layer', tr.dataset.filterKey)));
   applyWindingSelection();
 }
 
@@ -1618,7 +1626,7 @@ function buildLvBusDuctBank(boxW, boxH, boxD, labels, phaseColors, mats, labelPa
 // ---------------------------------------------------------------------------
 // PARAMETRIC 3D TRANSFORMER BUILDER (BAYS 1, 2 & 3 + ZERO-OVERLAP GEOMETRY)
 // ---------------------------------------------------------------------------
-function buildInterPhaseJumpers(parent, labelParent, cfg, mats) {
+function buildInterPhaseJumpers(parent, labelParent, cfg, mats, onMeshCreated = null) {
   const {
     clocking, limbXs, limbCenterY, windingH, coreW, topYokeY, yokeH,
     hvOuterR, lvOuterR, hvZ, lvZ, coverY, tankW, tankD, wallT,
@@ -1629,18 +1637,20 @@ function buildInterPhaseJumpers(parent, labelParent, cfg, mats) {
   const barT = Math.max(0.006, coreW * 0.024);
   const boltR = barW * 0.28;
 
-  const addBar = (x1, y1, z1, x2, y2, z2, mat = mats.busbar) => {
+  const addBar = (x1, y1, z1, x2, y2, z2, mat = mats.busbar, groupTag = 'lv_leads') => {
     const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.003) return;
+    let m;
     if (Math.hypot(dx, dz) < 1e-5) {
-      addCadMesh(parent, new THREE.BoxGeometry(barW, len + barT, barT), mat)
-        .position.set(x1, (y1 + y2) * 0.5, z1);
+      m = addCadMesh(parent, new THREE.BoxGeometry(barW, len + barT, barT), mat);
+      m.position.set(x1, (y1 + y2) * 0.5, z1);
     } else {
-      const m = addCadMesh(parent, new THREE.BoxGeometry(barW, barT, len + barT), mat);
+      m = addCadMesh(parent, new THREE.BoxGeometry(barW, barT, len + barT), mat);
       m.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5);
       m.lookAt(x2, y2, z2);
     }
+    if (typeof onMeshCreated === 'function') onMeshCreated(m, mat, groupTag);
   };
 
   const addBolt = (x, y, z) => {
@@ -1664,31 +1674,31 @@ function buildInterPhaseJumpers(parent, labelParent, cfg, mats) {
     const retZ = hvBusZ - barT * 2.2;
 
     // U->V and V->W jumpers
-    addBar(limbXs[0], hvBusY, hvBusZ, limbXs[1], hvBusY, hvBusZ, mats.busbar);
-    addBar(limbXs[1], hvBusY, hvBusZ, limbXs[2], hvBusY, hvBusZ, mats.busbar);
+    addBar(limbXs[0], hvBusY, hvBusZ, limbXs[1], hvBusY, hvBusZ, mats.busbar, 'hv_leads');
+    addBar(limbXs[1], hvBusY, hvBusZ, limbXs[2], hvBusY, hvBusZ, mats.busbar, 'hv_leads');
 
     // W->U return bar (offset in Y/Z with pressboard cleats to avoid shorting)
-    addBar(limbXs[2], hvBusY, hvBusZ, limbXs[2], retY, retZ, mats.copperFlag);
-    addBar(limbXs[2], retY, retZ, limbXs[0], retY, retZ, mats.copperFlag);
-    addBar(limbXs[0], retY, retZ, limbXs[0], hvBusY, hvBusZ, mats.copperFlag);
+    addBar(limbXs[2], hvBusY, hvBusZ, limbXs[2], retY, retZ, mats.copperFlag, 'hv_leads');
+    addBar(limbXs[2], retY, retZ, limbXs[0], retY, retZ, mats.copperFlag, 'hv_leads');
+    addBar(limbXs[0], retY, retZ, limbXs[0], hvBusY, hvBusZ, mats.copperFlag, 'hv_leads');
 
     for (let i = 0; i < 3; i++) {
-      addBar(limbXs[i], coilTopY, hvBusZ, limbXs[i], hvBusY, hvBusZ, mats.busbar);
+      addBar(limbXs[i], coilTopY, hvBusZ, limbXs[i], hvBusY, hvBusZ, mats.busbar, 'hv_leads');
       addBolt(limbXs[i], hvBusY, hvBusZ);
       addCleat(limbXs[i], retY, (hvBusZ + retZ) * 0.5);
     }
     addLeadBadge(labelParent, new THREE.Vector3(0, retY + barW, retZ), 'HV Delta Jumpers (1U–1V–1W)', '#b45309');
   } else {
     // HV Star Neutral Busbar tying 1U2–1V2–1W2
-    addBar(limbXs[0], hvBusY, hvBusZ, limbXs[2], hvBusY, hvBusZ, mats.copperFlag);
+    addBar(limbXs[0], hvBusY, hvBusZ, limbXs[2], hvBusY, hvBusZ, mats.copperFlag, 'hv_leads');
     for (let i = 0; i < 3; i++) {
-      addBar(limbXs[i], coilTopY, hvBusZ, limbXs[i], hvBusY, hvBusZ, mats.copperFlag);
+      addBar(limbXs[i], coilTopY, hvBusZ, limbXs[i], hvBusY, hvBusZ, mats.copperFlag, 'hv_leads');
       addBolt(limbXs[i], hvBusY, hvBusZ);
     }
     if (clocking.hasHvNeutral) {
       const nx = Math.min(tankW * 0.42, limbXs[2] + coreW * 0.65);
-      addBar(limbXs[2], hvBusY, hvBusZ, nx, hvBusY, hvBusZ, mats.copperFlag);
-      addBar(nx, hvBusY, hvBusZ, nx, coverY, hvZ, mats.copperFlag);
+      addBar(limbXs[2], hvBusY, hvBusZ, nx, hvBusY, hvBusZ, mats.copperFlag, 'hv_leads');
+      addBar(nx, hvBusY, hvBusZ, nx, coverY, hvZ, mats.copperFlag, 'hv_leads');
     }
     addLeadBadge(labelParent, new THREE.Vector3(0, hvBusY + barW, hvBusZ), 'HV Star Point Bus (1N)', '#1e293b');
   }
@@ -1920,6 +1930,8 @@ function buildTransformer(spec, reframeCamera = false) {
     const lvStubX = lx + Math.sin(lvRad) * (lvOuterR + stubLen * 0.45), lvStubZ = Math.cos(lvRad) * (lvOuterR + stubLen * 0.45);
     const lvCollar = addCadMesh(groups.lv, new THREE.CylinderGeometry(stubR * 1.5, stubR * 1.5, stubLen * 0.75, 14), phMat, { edges: false });
     lvCollar.position.set(lvStubX, lvStubY, lvStubZ); lvCollar.lookAt(lx, lvStubY, 0); lvCollar.rotateX(Math.PI / 2);
+    lvCollar.userData.pickTarget = { bay: 'winding', layerKey: 'lv_leads', limbIdx: i };
+    windingSelectableMeshes.push({ mesh: lvCollar, defaultMat: phMat, layerKey: 'lv_leads', limbIdx: i });
 
     addLeadBadge(groups.leadLabels, new THREE.Vector3(lx + Math.sin(lvRad) * (lvOuterR + stubLen * 1.1), lvStubY, Math.cos(lvRad) * (lvOuterR + stubLen * 1.1)), `${phPlan.lvLead} (${phPlan.lvAngle}°)`, phPlan.cssColor);
 
@@ -1927,6 +1939,8 @@ function buildTransformer(spec, reframeCamera = false) {
       const nBadgePos = new THREE.Vector3(lx - lvOuterR * 0.85, limbCenterY - windingH * 0.42, lvOuterR * 0.72);
       const nCollar = addCadMesh(groups.lv, new THREE.SphereGeometry(stubR * 1.6, 12, 12), mats.phaseN, { edges: false });
       nCollar.position.copy(nBadgePos);
+      nCollar.userData.pickTarget = { bay: 'winding', layerKey: 'lv_leads', limbIdx: i };
+      windingSelectableMeshes.push({ mesh: nCollar, defaultMat: mats.phaseN, layerKey: 'lv_leads', limbIdx: i });
       addLeadBadge(groups.leadLabels, nBadgePos.clone().add(new THREE.Vector3(-0.04, 0, 0.04)), '2n (Neutral)', '#1e293b');
     }
 
@@ -2019,6 +2033,8 @@ function buildTransformer(spec, reframeCamera = false) {
     const tapStubLen = Math.max(0.035, coreW * 0.18), tapR = Math.max(0.007, coreW * 0.022), topDiscY = limbCenterY + windingH * 0.38;
     const hvStartCollar = addCadMesh(groups.hv, new THREE.CylinderGeometry(tapR * 1.45, tapR * 1.45, tapStubLen, 12), phMat, { edges: false });
     hvStartCollar.rotation.x = Math.PI / 2; hvStartCollar.position.set(lx, topDiscY, hvOuterR + tapStubLen * 0.45);
+    hvStartCollar.userData.pickTarget = { bay: 'winding', layerKey: 'hv_leads', limbIdx: i };
+    windingSelectableMeshes.push({ mesh: hvStartCollar, defaultMat: phMat, layerKey: 'hv_leads', limbIdx: i });
     addLeadBadge(groups.leadLabels, new THREE.Vector3(lx, topDiscY, hvOuterR + tapStubLen * 1.15), `${phPlan.hvLead} (${phPlan.hvAngle}°)`, phPlan.cssColor);
 
     for (let tIdx = 0; tIdx < 5; tIdx++) {
@@ -2026,12 +2042,16 @@ function buildTransformer(spec, reframeCamera = false) {
       const tx = lx + hvOuterR * 0.38, tz = hvOuterR * 0.92 + tapStubLen * 0.4;
       const tapPin = addCadMesh(groups.hv, new THREE.CylinderGeometry(tapR * 0.95, tapR * 0.95, tapStubLen * 0.85, 10), phMat, { edges: false });
       tapPin.rotation.x = Math.PI / 2; tapPin.position.set(tx, ty, tz);
+      tapPin.userData.pickTarget = { bay: 'winding', layerKey: 'hv_leads', limbIdx: i };
+      windingSelectableMeshes.push({ mesh: tapPin, defaultMat: phMat, layerKey: 'hv_leads', limbIdx: i });
       if (i === 2) addLeadBadge(groups.leadLabels, new THREE.Vector3(tx + 0.04, ty, tz + tapStubLen * 0.65), `Tap ${tIdx + 1} (${phPlan.taps[tIdx].turns}T)`, '#0f766e');
     }
 
     const hvLeadR = Math.max(0.008, coreW * 0.026), coilTopY = limbCenterY + windingH * 0.5, hvLeadZ = Math.min(hvZ, -(coreW * 0.62));
     const hvLead = addCadMesh(groups.risers, new THREE.CylinderGeometry(hvLeadR, hvLeadR, Math.max(0.05, coverY - coilTopY), 10), mats.busbar, { edges: false });
     hvLead.position.set(lx * 0.9, (coilTopY + coverY) * 0.5, hvLeadZ);
+    hvLead.userData.pickTarget = { bay: 'winding', layerKey: 'hv_leads', limbIdx: i };
+    windingSelectableMeshes.push({ mesh: hvLead, defaultMat: mats.busbar, layerKey: 'hv_leads', limbIdx: i });
   }
 
   // 3A. Vector-Group Inter-Phase Delta / Star Jumper Busbars
@@ -2039,7 +2059,10 @@ function buildTransformer(spec, reframeCamera = false) {
     clocking, limbXs, limbCenterY, windingH, coreW, topYokeY, yokeH,
     hvOuterR, lvOuterR, hvZ, lvZ, coverY, tankW, tankD, wallT,
     ductY, ductH, splitGap, isHighCurrentLv,
-  }, mats);
+  }, mats, (m, mat, groupTag) => {
+    m.userData.pickTarget = { bay: 'winding', layerKey: groupTag, limbIdx: 0 };
+    windingSelectableMeshes.push({ mesh: m, defaultMat: mat, layerKey: groupTag, limbIdx: 0 });
+  });
 
   // Winding Dimension Callouts
   const wDimZ = hvOuterR + coreW * 0.28, wTopY = limbCenterY + windingH * 0.54, wBotY = limbCenterY - windingH * 0.54;
