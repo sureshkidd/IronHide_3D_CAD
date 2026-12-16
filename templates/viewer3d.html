@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.7)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -261,7 +261,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.7</p>
+        <p>Parametric Transformer Visualizer · v4.9</p>
       </div>
     </div>
 
@@ -468,6 +468,15 @@
             </tr>
           </thead>
           <tbody id="leadPhasingBody"></tbody>
+        </table>
+        <div class="bay-subhead">Shop-Floor Conductor &amp; Lead / Jumper Takeoff</div>
+        <table class="bay-table">
+          <thead>
+            <tr>
+              <th>Item</th><th>Spec / Size</th><th>Est. Len<br>(m)</th><th>3-Ph Mass<br>(kg)</th>
+            </tr>
+          </thead>
+          <tbody id="shopLeadTakeoffBody"></tbody>
         </table>
       </div>
       <div class="bay-footer">
@@ -1035,6 +1044,48 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
     return { ...ph, limbIdx: idx, hvAngle, lvAngle, hvTurns, lvTurns, taps: tapSteps.map(t => ({ ...t, turns: Math.round(hvTurns * t.pct) })) };
   });
 
+  const parallelStrands = lvWidthMm > 110 ? 3 : (lvWidthMm > 55 ? 2 : 1);
+  const lvStrandWidthMm = Number((lvWidthMm / parallelStrands).toFixed(2));
+  const turnsPerDisc = Math.max(1, Math.round(hvTurns / 8));
+  const axialLeadReachM = Math.max(0.25, (coilHeightMm * 0.42 + coreD * 0.85) / 1000);
+  const jumperSpanM = Math.max(0.20, (2 * (hvIdMm + hvHvGapMm * 2)) / 1000);
+  const lvLeadLenM = Number((3 * (axialLeadReachM + jumperSpanM * 0.65) * (clocking.isDualLv ? 2 : 1)).toFixed(2));
+  const hvLeadLenM = Number((3 * (axialLeadReachM * 1.15 + jumperSpanM * 0.85)).toFixed(2));
+  const tapLeadLenM = Number((3 * 5 * (axialLeadReachM * 0.45)).toFixed(2));
+
+  const lvBarAreaMm2 = Math.max(12, Math.min(180, lvWidthMm * 0.24)) * Math.max(4, Math.min(14, lvThkMm * 0.85));
+  const hvLeadAreaMm2 = Math.max(4, Math.min(36, hvCondAreaMm2 * 0.75));
+  const lvLeadMassKg = Math.round(lvLeadLenM * 1000 * lvBarAreaMm2 * condDensity);
+  const hvLeadMassKg = Math.round((hvLeadLenM + tapLeadLenM) * 1000 * hvLeadAreaMm2 * CU_DENSITY_KG_PER_MM3);
+  const totalLeadTakeoffKg = lvLeadMassKg + hvLeadMassKg;
+
+  const shopTakeoff = [
+    {
+      item: `LV Strip (${isCu ? 'Cu' : 'Al'})`,
+      specStr: `${lvStrandWidthMm}×${lvThkMm.toFixed(1)} mm × ${parallelStrands}P · Edge ${lvEdgeMm} mm`,
+      lenM: Number(((3 * lvTurns * lvMeanTurnMm * (clocking.isDualLv ? 2 : 1)) / 1000).toFixed(1)),
+      massKg: lvMassKg,
+    },
+    {
+      item: 'HV Disc Cond. (Cu)',
+      specStr: `${hvDiaMm < 15 ? 'Ø ' + hvDiaMm.toFixed(1) + ' mm wire' : hvDiaMm.toFixed(1) + ' mm strip'} · ~${turnsPerDisc}T/disc`,
+      lenM: Number(((3 * hvTurns * hvMeanTurnMm) / 1000).toFixed(1)),
+      massKg: hvMassKg,
+    },
+    {
+      item: 'LV Leads & Jumpers',
+      specStr: `${clocking.lvConn} (${clocking.lvShiftDeg}°)${clocking.hasLvNeutral ? ' + 2n' : ''}`,
+      lenM: lvLeadLenM,
+      massKg: lvLeadMassKg,
+    },
+    {
+      item: 'HV + Tap 1–5 Leads',
+      specStr: `${clocking.hvConn} · 5 off-circuit taps/ph`,
+      lenM: Number((hvLeadLenM + tapLeadLenM).toFixed(2)),
+      massKg: hvLeadMassKg,
+    },
+  ];
+
   return {
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating, conductor: isCu ? 'Cu' : 'Al',
     coilHeightMm: Math.round(coilHeightMm), mandrelIdMm: Number(mandrelIdMm.toFixed(1)),
@@ -1045,7 +1096,8 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
     lvLinePerSecA: Math.round(lvLinePerSecA),
     lvCurrentDensity: Number(lvCurrentDensity.toFixed(2)),
     totalConductorMassKg: lvMassKg + hvMassKg, totalInsulationMassKg: insulMassKg,
-    clocking, layers, phases,
+    totalLeadTakeoffKg,
+    clocking, layers, phases, shopTakeoff,
   };
 }
 
@@ -1106,6 +1158,11 @@ function renderWindingBayUI(plan) {
     </tr>
   `).join('');
   document.querySelectorAll('#leadPhasingBody tr').forEach((tr) => tr.addEventListener('click', () => selectWindingFilter('phase', Number(tr.dataset.phase))));
+  document.getElementById('shopLeadTakeoffBody').innerHTML = (plan.shopTakeoff || []).map((row) => `
+    <tr>
+      <td>${row.item}</td><td>${row.specStr}</td><td>${row.lenM}</td><td>${row.massKg.toLocaleString('en-IN')}</td>
+    </tr>
+  `).join('');
   applyWindingSelection();
 }
 
@@ -1122,6 +1179,10 @@ function exportWindingCardCsv() {
     ['Component', 'Radial_Build_mm', 'Inner_Dia_mm', 'Outer_Dia_mm', '3Ph_Mass_kg', 'Shop_Notes'],
   ];
   for (const l of p.layers) lines.push([l.name, l.radialMm, l.innerDiaMm, l.outerDiaMm, l.massKg, `"${l.detail}"`]);
+  lines.push([]);
+  lines.push(['SHOP-FLOOR CONDUCTOR & LEAD / JUMPER TAKEOFF']);
+  lines.push(['Item', 'Conductor_Or_Connection_Spec', 'Est_Length_m', 'Est_Mass_kg']);
+  for (const s of (p.shopTakeoff || [])) lines.push([`"${s.item}"`, `"${s.specStr}"`, s.lenM, s.massKg]);
   downloadCsv(lines, `Optimus_Prime_Winding_Card_${Math.round(p.ratingKva)}kVA_${p.workOrder}.csv`);
 }
 
@@ -1156,10 +1217,42 @@ function computeTankAndClearancePlan(spec, geom) {
   ];
 
   const totalTankSteelKg = plates.reduce((acc, p) => acc + p.massKg, 0);
+  const coreMassKg = currentCoreCutPlan?.totalCoreMassKg || 0;
+  const condMassKg = currentWindingPlan?.totalConductorMassKg || 0;
+  const insulMassKg = currentWindingPlan?.totalInsulationMassKg || 0;
+  const leadTakeoffKg = currentWindingPlan?.totalLeadTakeoffKg || 0;
+  const activePartMassKg = coreMassKg + condMassKg + insulMassKg + leadTakeoffKg;
+
   const grossTankLitres = (tankW * tankD * tankH) / 1e6;
-  const activePartLitres = ((currentCoreCutPlan?.totalCoreMassKg || 500) / 7.65) + ((currentWindingPlan?.totalConductorMassKg || 300) / 8.5);
+  const activePartLitres = ((coreMassKg || 500) / 7.65) + ((condMassKg || 300) / 8.5);
   const netOilLitres = Math.max(80, Math.round((grossTankLitres - activePartLitres) * 1.08));
   const oilMassKg = Math.round(netOilLitres * OIL_DENSITY_KG_PER_LITRE);
+
+  // Radiator banks (double-sheet pressed steel fins + headers + fans + pumps)
+  const radDepthMm = (geom.radDepth || geom.tankD * 0.36) * 1000;
+  const radHMm = (geom.radH || geom.tankH * 0.74) * 1000;
+  const finSteelKg = 2 * geom.banksPerSide * 7 * (radDepthMm * radHMm * 2.4) * MS_STEEL_DENSITY_KG_PER_MM3 * 1.15;
+  const fanKg = geom.hasFans ? (2 * geom.banksPerSide * (rating >= 10000 ? 35 : 18)) : 0;
+  const pumpKg = geom.hasOilPump ? (2 * geom.banksPerSide * 45) : 0;
+  const radiatorMassKg = Math.round(finSteelKg + fanKg + pumpKg);
+
+  // Conservator drum, end caps, brackets, Buchholz relay & breather
+  const consRMm = (geom.consR || Math.max(0.11, geom.tankH * 0.13)) * 1000;
+  const consLMm = (geom.consL || Math.max(geom.tankD * 0.74, coreWidthMm * 0.0019)) * 1000;
+  const consThk = rating >= 5000 ? 5 : 4;
+  const consAreaMm2 = 2 * Math.PI * consRMm * consLMm + 2 * Math.PI * consRMm * consRMm;
+  const conservatorMassKg = Math.round(consAreaMm2 * consThk * MS_STEEL_DENSITY_KG_PER_MM3 * 1.25);
+
+  // Bushings, core clamps, tie-rods, internal busbars, marshalling/OLTC boxes & rollers
+  const hvBushEachKg = hvKv >= 220 ? 280 : (hvKv >= 110 ? 110 : (hvKv >= 60 ? 45 : (hvKv >= 22 ? 14 : 6)));
+  const hvBushKg = (3 + (geom.hasHvNeutral ? 1 : 0)) * hvBushEachKg;
+  const lvBushKg = geom.isHighCurrentLv
+    ? (geom.isDualLv ? 160 : 95)
+    : ((geom.isDualLv ? 6 : (3 + (geom.hasLvNeutral ? 1 : 0))) * (lvKv <= 1.1 ? 4 : 18));
+  const boxRollerKg = rating >= 2500 ? 180 : 45;
+  const accessoriesMassKg = Math.round(coreMassKg * 0.08 + condMassKg * 0.03 + hvBushKg + lvBushKg + boxRollerKg);
+
+  const totalGrossWeightKg = activePartMassKg + totalTankSteelKg + oilMassKg + radiatorMassKg + conservatorMassKg + accessoriesMassKg;
 
   const hvToWallActual = Math.round((geom.tankD * 0.5 - geom.hvOuterR) * 1000);
   const hvToWallReq = Math.max(25, Math.round(bil * 0.14 + 15));
@@ -1223,6 +1316,7 @@ function computeTankAndClearancePlan(spec, geom) {
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating,
     tankW, tankD, tankH, coverW, coverD, plateThk, railGaugeMm, wheelDiaMm,
     totalTankSteelKg, netOilLitres, oilMassKg,
+    activePartMassKg, radiatorMassKg, conservatorMassKg, accessoriesMassKg, totalGrossWeightKg,
     passCount: checks.filter(c => c.status === 'PASS').length,
     clashCount: checks.filter(c => c.status === 'CLASH').length,
     totalChecks: checks.length, checks, plates,
@@ -1272,8 +1366,8 @@ function renderTankBayUI(plan) {
   const auditLabel = plan.clashCount > 0 ? `${plan.clashCount} CLASH` : `${plan.passCount}/${plan.totalChecks} PASS`;
   document.getElementById('tankBayKpis').innerHTML = `
     <div class="kpi-box"><div class="kpi-k">Tank L×W×H</div><div class="kpi-v">${plan.tankW}×${plan.tankD}×${plan.tankH}</div></div>
-    <div class="kpi-box"><div class="kpi-k">MS Tank Mass</div><div class="kpi-v">${plan.totalTankSteelKg.toLocaleString('en-IN')} kg</div></div>
-    <div class="kpi-box"><div class="kpi-k">Oil Fill</div><div class="kpi-v">${plan.netOilLitres.toLocaleString('en-IN')} L (${plan.oilMassKg} kg)</div></div>
+    <div class="kpi-box"><div class="kpi-k">Tank / Oil</div><div class="kpi-v">${plan.totalTankSteelKg.toLocaleString('en-IN')} / ${plan.oilMassKg.toLocaleString('en-IN')} kg</div></div>
+    <div class="kpi-box" title="Active ${plan.activePartMassKg} + Tank ${plan.totalTankSteelKg} + Oil ${plan.oilMassKg} + Rad ${plan.radiatorMassKg} + Cons ${plan.conservatorMassKg} + Acc ${plan.accessoriesMassKg} kg"><div class="kpi-k">Total Gross Wt</div><div class="kpi-v">${plan.totalGrossWeightKg.toLocaleString('en-IN')} kg</div></div>
     <div class="kpi-box"><div class="kpi-k">Clearance Audit</div><div class="kpi-v">${auditLabel}</div></div>
   `;
   document.getElementById('clearanceAuditBody').innerHTML = plan.checks.map((c, idx) => {
@@ -1307,6 +1401,8 @@ function exportTankBomCsv() {
     ['Work Order', p.workOrder, 'Rating (kVA)', p.ratingKva, 'Tank Inner (mm)', `${p.tankW}x${p.tankD}x${p.tankH}`],
     ['Base Plate Thk (mm)', p.plateThk, 'Rail Gauge (mm)', p.railGaugeMm, 'Roller Wheel Dia (mm)', p.wheelDiaMm],
     ['Total MS Tank Mass (kg)', p.totalTankSteelKg, 'Net Oil Volume (L)', p.netOilLitres, 'Oil Mass (kg)', p.oilMassKg],
+    ['Active Part Mass (kg)', p.activePartMassKg, 'Radiators & Cooling (kg)', p.radiatorMassKg, 'Conservator & Fittings (kg)', p.conservatorMassKg + p.accessoriesMassKg],
+    ['TOTAL GROSS SHIPPING WEIGHT (kg)', p.totalGrossWeightKg, 'Gross Weight (Tonnes)', (p.totalGrossWeightKg / 1000).toFixed(2), '', ''],
     [],
     ['CLEARANCE & CLASH AUDIT'],
     ['Check_Item', 'Actual_mm', 'Min_Required_mm', 'Margin_mm', 'Status'],
@@ -1955,7 +2051,7 @@ function buildTransformer(spec, reframeCamera = false) {
   addDimCallout(groups.windingDims, new THREE.Vector3(lxRight + hvOuterR * 1.15, limbCenterY - windingH * 0.5, 0), new THREE.Vector3(lxRight + hvOuterR * 1.15, limbCenterY + windingH * 0.5, 0), new THREE.Vector3(lxRight + hvOuterR * 1.55, limbCenterY, 0), `Coil H: ${currentWindingPlan.coilHeightMm} mm`, true);
 
   // 3B. Active-Part Center of Gravity (CoG) Marker
-  const activeLiftKg = currentCoreCutPlan.totalCoreMassKg + currentWindingPlan.totalConductorMassKg + currentWindingPlan.totalInsulationMassKg;
+  const activeLiftKg = currentCoreCutPlan.totalCoreMassKg + currentWindingPlan.totalConductorMassKg + currentWindingPlan.totalInsulationMassKg + (currentWindingPlan.totalLeadTakeoffKg || 0);
   document.getElementById('cogSummaryChip').textContent = `Active Lift: ${activeLiftKg.toLocaleString('en-IN')} kg`;
 
   const cogRadius = Math.max(0.045, coreW * 0.16);
@@ -2297,6 +2393,16 @@ function buildTransformer(spec, reframeCamera = false) {
     boxW,
     boxD,
     tankBaseY,
+    radH,
+    radDepth,
+    hasFans,
+    hasOilPump,
+    consR,
+    consL,
+    hasHvNeutral,
+    hasLvNeutral,
+    isDualLv,
+    isHighCurrentLv,
   });
 
   const statusColors = { PASS: 0x16a34a, WARN: 0xf59e0b, CLASH: 0xdc2626 };
@@ -2572,8 +2678,8 @@ function setCameraView(preset) {
   const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
   const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
 
-  const shiftLeft = r * 0.16; // increase to move further LEFT
-  const shiftUp   = r * 0.14; // increase to move further UP
+  const shiftLeft = r * 0.16;
+  const shiftUp   = r * 0.14;
   const pan = new THREE.Vector3()
     .addScaledVector(camRight, shiftLeft)
     .addScaledVector(camUp, -shiftUp);
@@ -2582,6 +2688,7 @@ function setCameraView(preset) {
   camera.position.add(pan);
   controls.update();
 }
+
 function updateHud(spec) {
   
   const rating = Number(spec.rating) || 0;
@@ -2607,7 +2714,9 @@ function updateHud(spec) {
     ['Core Stack', coreSummary],
     ['Coil Build', coilSummary],
     ['Tank & Audit', tankSummary],
-    ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],['Terminals', currentTerminalSummary || '—'],
+    ['Gross Weight', currentTankPlan ? `${currentTankPlan.totalGrossWeightKg.toLocaleString('en-IN')} kg (Active: ${currentTankPlan.activePartMassKg.toLocaleString('en-IN')} kg)` : '—'],
+    ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],
+    ['Terminals', currentTerminalSummary || '—'],
   ];
   if (spec.totalCost) rows.push(['Est. Cost', spec.totalCost]);
   document.getElementById('hudGrid').innerHTML = rows.map(([k, v]) => `<div class="hud-k">${k}</div><div class="hud-v">${v}</div>`).join('');
