@@ -1048,7 +1048,7 @@ function computeWindingBuildPlan(spec, coilHeightMm) {
   const lvStrandWidthMm = Number((lvWidthMm / parallelStrands).toFixed(2));
   const turnsPerDisc = Math.max(1, Math.round(hvTurns / 8));
   const axialLeadReachM = Math.max(0.25, (coilHeightMm * 0.42 + coreD * 0.85) / 1000);
-  const jumperSpanM = Math.max(0.20, (2 * (hvIdMm + hvHvGapMm * 2)) / 1000);
+  const jumperSpanM = Math.max(0.20, (2 * (hvIdMm + lvHvGapMm * 2)) / 1000);
   const lvLeadLenM = Number((3 * (axialLeadReachM + jumperSpanM * 0.65) * (clocking.isDualLv ? 2 : 1)).toFixed(2));
   const hvLeadLenM = Number((3 * (axialLeadReachM * 1.15 + jumperSpanM * 0.85)).toFixed(2));
   const tapLeadLenM = Number((3 * 5 * (axialLeadReachM * 0.45)).toFixed(2));
