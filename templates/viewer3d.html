@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.4)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.5)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -270,6 +270,38 @@
       content: ""; position: absolute; left: 50%; bottom: 0; height: 5px;
       border-left: 1.5px solid var(--accent);
     }
+
+    /* Interactive Distance & Angle Measurement Tools */
+    body.measure-active #canvasHost { cursor: crosshair; }
+    .measure-bar {
+      position: absolute; top: 54px; left: 10px;
+      display: none; flex-wrap: wrap; align-items: center; gap: .32rem;
+      background: var(--panel-bg); backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border); border-radius: 9px;
+      padding: .3rem .52rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+      z-index: 12; max-width: calc(100% - 24px);
+    }
+    .measure-bar.open { display: flex; }
+    .measure-status {
+      font-size: .69rem; font-weight: 700; color: var(--panel-muted);
+      padding: 0 .35rem; border-left: 1px solid var(--panel-border);
+      white-space: nowrap;
+    }
+    .measure-status strong { color: var(--panel-text); }
+    .cad-measure-label {
+      background: var(--panel-bg); color: var(--panel-text);
+      border: 1.5px solid #e11d48; border-radius: 6px;
+      padding: 2px 7px; font-size: 10.5px; font-weight: 800;
+      white-space: nowrap; text-align: center; line-height: 1.25;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    }
+    .cad-measure-label.angle-label { border-color: #7c3aed; }
+    .cad-measure-label.preview {
+      border-style: dashed; border-color: #06b6d4; opacity: 0.92;
+    }
+    .cad-measure-sub {
+      display: block; font-size: 9px; font-weight: 600; color: var(--panel-muted);
+    }
   </style>
 
   <script type="importmap">
@@ -299,7 +331,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.4</p>
+        <p>Parametric Transformer Visualizer · v4.9.5</p>
       </div>
     </div>
 
@@ -405,6 +437,7 @@
       <div class="ctrl-group">
         <button class="tbtn" id="assemblyToggleBtn" title="Open / Close 6-Stage Shop Assembly Timeline">🎬 6-Stage</button>
         <button class="tbtn" id="scaleToggleBtn" title="Toggle 3D measurement rulers & live scale bar">📐 Scale</button>
+        <button class="tbtn" id="measureToggleBtn" title="Interactive 2-Point Distance & 3-Point Angle Measurement">📐 Measure</button>
         <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn" id="leadsToggleBtn" title="Toggle Phase & Tap Lead clocking badges">🏷️ Leads</button>
         <button class="tbtn" id="cogToggleBtn" title="Toggle Active-Part Center of Gravity crane marker">🎯 CoG</button>
@@ -412,6 +445,18 @@
         <button class="tbtn" id="themeToggleBtn" title="Switch Light / Dark studio backdrop">🌙 Dark</button>
         <button class="tbtn" id="snapshotBtn" title="Download high-res PNG render">📷 PNG</button>
       </div>
+    </div>
+
+    <!-- INTERACTIVE 3D DISTANCE & ANGLE MEASUREMENT BAR -->
+    <div class="measure-bar" id="measureBar" aria-label="Interactive Measurement Tools">
+      <span class="ctrl-label">Measure</span>
+      <button type="button" class="tbtn active" id="measureDistBtn" title="Click 2 points to measure distance & X/Y/Z deltas">📏 Distance (2-Pt)</button>
+      <button type="button" class="tbtn" id="measureAngleBtn" title="Click 3 points (Arm 1 → Vertex → Arm 2) to measure angle">📐 Angle (3-Pt)</button>
+      <button type="button" class="tbtn active" id="measureSnapBtn" title="Snap cursor to nearest mesh vertex">🧲 Snap</button>
+      <button type="button" class="tbtn" id="measureUndoBtn" title="Undo last measurement (Backspace)">↩ Undo</button>
+      <button type="button" class="tbtn" id="measureClearBtn" title="Clear all measurements">🗑 Clear</button>
+      <span class="measure-status" id="measureStatusText">Click Point 1 on any 3D surface</span>
+      <button type="button" class="close-ribbon-btn" id="closeMeasureBtn" title="Exit measurement mode (Esc)">✕</button>
     </div>
 
     <!-- 6-STAGE SHOP ASSEMBLY RIBBON (Auto-closes after use) -->
@@ -644,6 +689,10 @@ let autoCloseTimer = null;
 let showCadEdges = true;
 let showDims = false;
 let showScale = false;
+let measureMode = null; // null | 'dist' | 'angle'
+let measureSnapVertex = true;
+let measurePendingPts = [];
+let measureItems = [];
 let showLeadLabels = false;
 let showCogOverride = false;
 let showClearanceZones = true;
@@ -748,6 +797,23 @@ const dimLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: t
 const windingDimLineMat = new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.92 });
 const scaleLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.92 });
 
+const measureGroup = new THREE.Group();
+scene.add(measureGroup);
+const measurePreviewGroup = new THREE.Group();
+scene.add(measurePreviewGroup);
+
+const measureDistMat = new THREE.LineBasicMaterial({ color: 0xe11d48, depthTest: false });
+const measureDeltaMat = new THREE.LineDashedMaterial({ color: 0x0284c7, dashSize: 0.04, gapSize: 0.03, transparent: true, opacity: 0.78, depthTest: false });
+const measureAngleMat = new THREE.LineBasicMaterial({ color: 0x7c3aed, depthTest: false });
+const measurePreviewMat = new THREE.LineBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.95, depthTest: false });
+const measureDotDistMat = new THREE.MeshBasicMaterial({ color: 0xe11d48, depthTest: false });
+const measureDotAngleMat = new THREE.MeshBasicMaterial({ color: 0x7c3aed, depthTest: false });
+const measureSnapDotMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4, depthTest: false });
+const _measureProtectedMats = new Set([
+  measureDistMat, measureDeltaMat, measureAngleMat, measurePreviewMat,
+  measureDotDistMat, measureDotAngleMat, measureSnapDotMat,
+]);
+
 // ---------------------------------------------------------------------------
 // PROCEDURAL PBR TEXTURES & MATERIALS
 // ---------------------------------------------------------------------------
@@ -834,7 +900,7 @@ function disposeGroup(obj) {
     if (child.isCSS2DObject && child.element && child.element.parentNode) child.element.parentNode.removeChild(child.element);
     if (child.isInstancedMesh && typeof child.dispose === 'function') child.dispose();
     if (child.geometry) geometries.add(child.geometry);
-    if (child.material && child.material !== cadEdgeMat && child.material !== dimLineMat && child.material !== windingDimLineMat && child.material !== scaleLineMat) {
+    if (child.material && child.material !== cadEdgeMat && child.material !== dimLineMat && child.material !== windingDimLineMat && child.material !== scaleLineMat && !_measureProtectedMats.has(child.material)) {
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
         materials.add(m);
@@ -1907,6 +1973,7 @@ function updateDynamicScaleBar() {
 }
 
 function buildTransformer(spec, reframeCamera = false) {
+  clearAllMeasurements();
   disposeGroup(rootGroup);
   fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = [];
 
@@ -2739,6 +2806,267 @@ function applyAssemblyAndTransforms() {
 }
 
 // ---------------------------------------------------------------------------
+// INTERACTIVE 2-POINT DISTANCE & 3-POINT ANGLE MEASUREMENT ENGINE
+// ---------------------------------------------------------------------------
+function updateMeasureStatus(customHtml = null) {
+  const el = document.getElementById('measureStatusText');
+  if (!el) return;
+  if (customHtml !== null) {
+    el.innerHTML = customHtml;
+    return;
+  }
+  if (measureMode === 'dist') {
+    el.textContent = measurePendingPts.length === 0
+      ? 'Distance: Click Point 1 on any 3D surface'
+      : 'Distance: Click Point 2 to complete (Esc to cancel)';
+  } else if (measureMode === 'angle') {
+    if (measurePendingPts.length === 0) el.textContent = 'Angle: Click Point 1 (Arm 1 end)';
+    else if (measurePendingPts.length === 1) el.textContent = 'Angle: Click Point 2 (Vertex)';
+    else el.textContent = 'Angle: Click Point 3 (Arm 2 end)';
+  }
+}
+
+function setMeasureMode(mode) {
+  measureMode = mode;
+  measurePendingPts = [];
+  disposeGroup(measurePreviewGroup);
+
+  const isOpen = mode !== null;
+  document.body.classList.toggle('measure-active', isOpen);
+  document.getElementById('measureBar').classList.toggle('open', isOpen);
+  document.getElementById('measureToggleBtn').classList.toggle('active', isOpen);
+  document.getElementById('measureDistBtn').classList.toggle('active', mode === 'dist');
+  document.getElementById('measureAngleBtn').classList.toggle('active', mode === 'angle');
+  updateMeasureStatus();
+}
+
+function clearAllMeasurements() {
+  measurePendingPts = [];
+  measureItems = [];
+  disposeGroup(measureGroup);
+  disposeGroup(measurePreviewGroup);
+  updateMeasureStatus();
+}
+
+function undoLastMeasurement() {
+  if (measurePendingPts.length > 0) {
+    measurePendingPts.pop();
+    disposeGroup(measurePreviewGroup);
+    updateMeasureStatus();
+    return;
+  }
+  const last = measureItems.pop();
+  if (last) {
+    disposeGroup(last);
+    measureGroup.remove(last);
+  }
+  updateMeasureStatus();
+}
+
+function makeMeasureDot(pos, mat, scaleMul = 1.0) {
+  const r = Math.max(0.012, (modelBounds.radius || 2.0) * 0.0075 * scaleMul);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 12), mat);
+  dot.position.copy(pos);
+  dot.renderOrder = 1000;
+  return dot;
+}
+
+function makeMeasureLabel(pos, html, extraClass = '') {
+  const div = document.createElement('div');
+  div.className = `cad-measure-label ${extraClass}`.trim();
+  div.innerHTML = html;
+  const obj = new CSS2DObject(div);
+  obj.position.copy(pos);
+  return obj;
+}
+
+function getMeasurePickMeshes() {
+  const excludedGroups = new Set([
+    groups.clearanceZones, groups.cogMarker, groups.scaleRuler,
+    groups.coreDims, groups.windingDims, groups.leadLabels,
+  ]);
+  const list = [];
+  rootGroup.traverse((obj) => {
+    if (!obj.isMesh || !obj.visible) return;
+    let cur = obj.parent;
+    while (cur && cur !== rootGroup) {
+      if (!cur.visible || excludedGroups.has(cur)) return;
+      cur = cur.parent;
+    }
+    list.push(obj);
+  });
+  return list;
+}
+
+function pickMeasurePoint(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((clientX - rect.left) / rect.width) * 2 - 1,
+    -((clientY - rect.top) / rect.height) * 2 + 1
+  );
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(getMeasurePickMeshes(), false);
+  if (hits.length === 0) return null;
+
+  const hit = hits[0];
+  let pt = hit.point.clone();
+  let snapped = false;
+
+  if (measureSnapVertex && hit.face && hit.object.geometry && hit.object.geometry.attributes && hit.object.geometry.attributes.position) {
+    const posAttr = hit.object.geometry.attributes.position;
+    const idxs = [hit.face.a, hit.face.b, hit.face.c];
+    let bestPx = 18;
+    let bestWorld = null;
+    const vWorld = new THREE.Vector3();
+    const vProj = new THREE.Vector3();
+
+    for (const vi of idxs) {
+      if (vi < 0 || vi >= posAttr.count) continue;
+      vWorld.fromBufferAttribute(posAttr, vi).applyMatrix4(hit.object.matrixWorld);
+      vProj.copy(vWorld).project(camera);
+      const sx = (vProj.x * 0.5 + 0.5) * rect.width + rect.left;
+      const sy = (-vProj.y * 0.5 + 0.5) * rect.height + rect.top;
+      const dPx = Math.hypot(sx - clientX, sy - clientY);
+      if (dPx < bestPx) {
+        bestPx = dPx;
+        bestWorld = vWorld.clone();
+      }
+    }
+    if (bestWorld) {
+      pt = bestWorld;
+      snapped = true;
+    }
+  }
+  return { point: pt, snapped };
+}
+
+function buildAngleArcLine(pA, pB, pC, mat) {
+  const v1 = new THREE.Vector3().subVectors(pA, pB);
+  const v2 = new THREE.Vector3().subVectors(pC, pB);
+  const len1 = v1.length(), len2 = v2.length();
+  if (len1 < 1e-5 || len2 < 1e-5) return null;
+  const u1 = v1.clone().normalize(), u2 = v2.clone().normalize();
+  const dot = THREE.MathUtils.clamp(u1.dot(u2), -1, 1);
+  const angleRad = Math.acos(dot);
+  const arcR = Math.max(0.05, Math.min(Math.min(len1, len2) * 0.35, (modelBounds.radius || 2.0) * 0.24));
+
+  const axis = new THREE.Vector3().crossVectors(u1, u2);
+  if (axis.lengthSq() < 1e-8) {
+    axis.set(0, 1, 0);
+    if (Math.abs(u1.y) > 0.9) axis.set(1, 0, 0);
+    axis.crossVectors(u1, axis).normalize();
+  } else {
+    axis.normalize();
+  }
+
+  const pts = [];
+  const segs = 24;
+  for (let i = 0; i <= segs; i++) {
+    const t = (i / segs) * angleRad;
+    pts.push(u1.clone().applyAxisAngle(axis, t).multiplyScalar(arcR).add(pB));
+  }
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+  line.renderOrder = 999;
+
+  const bisector = u1.clone().applyAxisAngle(axis, angleRad * 0.5).multiplyScalar(arcR * 1.28).add(pB);
+  return { line, labelPos: bisector, angleDeg: THREE.MathUtils.radToDeg(angleRad), len1Mm: len1 * 1000, len2Mm: len2 * 1000 };
+}
+
+function commitDistanceMeasurement(p1, p2) {
+  const grp = new THREE.Group();
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, p2]), measureDistMat);
+  line.renderOrder = 999;
+  grp.add(line);
+
+  // Subtle dashed orthogonal X/Y/Z delta legs
+  const c1 = new THREE.Vector3(p2.x, p1.y, p1.z);
+  const c2 = new THREE.Vector3(p2.x, p2.y, p1.z);
+  const deltaLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, c1, c2, p2]), measureDeltaMat);
+  deltaLine.computeLineDistances();
+  deltaLine.renderOrder = 998;
+  grp.add(deltaLine);
+
+  grp.add(makeMeasureDot(p1, measureDotDistMat));
+  grp.add(makeMeasureDot(p2, measureDotDistMat));
+
+  const distMm = p1.distanceTo(p2) * 1000;
+  const dxMm = Math.abs(p2.x - p1.x) * 1000;
+  const dyMm = Math.abs(p2.y - p1.y) * 1000;
+  const dzMm = Math.abs(p2.z - p1.z) * 1000;
+  const mid = new THREE.Vector3().lerpVectors(p1, p2, 0.5);
+
+  const distTxt = `${Math.round(distMm).toLocaleString('en-IN')} mm`;
+  const subTxt = `ΔX ${Math.round(dxMm)} · ΔY ${Math.round(dyMm)} · ΔZ ${Math.round(dzMm)}`;
+  grp.add(makeMeasureLabel(mid, `${distTxt}<span class="cad-measure-sub">${subTxt}</span>`));
+
+  measureGroup.add(grp);
+  measureItems.push(grp);
+  updateMeasureStatus(`Last Dist: <strong>${distTxt}</strong> (${subTxt} mm)`);
+}
+
+function commitAngleMeasurement(pA, pB, pC) {
+  const grp = new THREE.Group();
+  const arm1 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pB, pA]), measureAngleMat);
+  const arm2 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pB, pC]), measureAngleMat);
+  arm1.renderOrder = 999; arm2.renderOrder = 999;
+  grp.add(arm1, arm2);
+  grp.add(makeMeasureDot(pA, measureDotAngleMat));
+  grp.add(makeMeasureDot(pB, measureDotAngleMat, 1.25));
+  grp.add(makeMeasureDot(pC, measureDotAngleMat));
+
+  const arc = buildAngleArcLine(pA, pB, pC, measureAngleMat);
+  if (arc) {
+    grp.add(arc.line);
+    const degStr = `${arc.angleDeg.toFixed(1)}°`;
+    const subStr = `${Math.round(arc.len1Mm)} mm / ${Math.round(arc.len2Mm)} mm`;
+    grp.add(makeMeasureLabel(arc.labelPos, `${degStr}<span class="cad-measure-sub">${subStr}</span>`, 'angle-label'));
+    updateMeasureStatus(`Last Angle: <strong>${degStr}</strong> (Arms: ${subStr})`);
+  }
+
+  measureGroup.add(grp);
+  measureItems.push(grp);
+}
+
+function updateMeasurePreview(hoverInfo) {
+  disposeGroup(measurePreviewGroup);
+  if (!measureMode) return;
+
+  for (const pt of measurePendingPts) {
+    measurePreviewGroup.add(makeMeasureDot(pt, measureMode === 'angle' ? measureDotAngleMat : measureDotDistMat));
+  }
+  if (!hoverInfo) return;
+
+  const hp = hoverInfo.point;
+  measurePreviewGroup.add(makeMeasureDot(hp, measureSnapDotMat, hoverInfo.snapped ? 1.35 : 0.9));
+
+  if (measureMode === 'dist' && measurePendingPts.length === 1) {
+    const p1 = measurePendingPts[0];
+    const pLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, hp]), measurePreviewMat);
+    pLine.renderOrder = 999;
+    measurePreviewGroup.add(pLine);
+    const dMm = p1.distanceTo(hp) * 1000;
+    const mid = new THREE.Vector3().lerpVectors(p1, hp, 0.5);
+    measurePreviewGroup.add(makeMeasureLabel(mid, `${Math.round(dMm).toLocaleString('en-IN')} mm`, 'preview'));
+  } else if (measureMode === 'angle' && measurePendingPts.length === 1) {
+    const pA = measurePendingPts[0];
+    const pLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pA, hp]), measurePreviewMat);
+    pLine.renderOrder = 999;
+    measurePreviewGroup.add(pLine);
+  } else if (measureMode === 'angle' && measurePendingPts.length === 2) {
+    const [pA, pB] = measurePendingPts;
+    const l1 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pB, pA]), measurePreviewMat);
+    const l2 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pB, hp]), measurePreviewMat);
+    l1.renderOrder = 999; l2.renderOrder = 999;
+    measurePreviewGroup.add(l1, l2);
+    const arc = buildAngleArcLine(pA, pB, hp, measurePreviewMat);
+    if (arc) {
+      measurePreviewGroup.add(arc.line);
+      measurePreviewGroup.add(makeMeasureLabel(arc.labelPos, `${arc.angleDeg.toFixed(1)}°`, 'angle-label preview'));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // RAYCASTER CLICK PICKING & BAY DRAWER CONTROLS
 // ---------------------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
@@ -2751,8 +3079,37 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   }
 });
 
+let _lastHoverMeasureTs = 0;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!measureMode) return;
+  const now = performance.now();
+  if (now - _lastHoverMeasureTs < 28) return;
+  _lastHoverMeasureTs = now;
+  updateMeasurePreview(pickMeasurePoint(e.clientX, e.clientY));
+});
+
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (e.button !== 0 || Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 4) return;
+
+  if (measureMode) {
+    const picked = pickMeasurePoint(e.clientX, e.clientY);
+    if (!picked) return;
+    measurePendingPts.push(picked.point);
+    if (measureMode === 'dist' && measurePendingPts.length === 2) {
+      commitDistanceMeasurement(measurePendingPts[0], measurePendingPts[1]);
+      measurePendingPts = [];
+      disposeGroup(measurePreviewGroup);
+    } else if (measureMode === 'angle' && measurePendingPts.length === 3) {
+      commitAngleMeasurement(measurePendingPts[0], measurePendingPts[1], measurePendingPts[2]);
+      measurePendingPts = [];
+      disposeGroup(measurePreviewGroup);
+    } else {
+      updateMeasureStatus();
+      updateMeasurePreview(picked);
+    }
+    return;
+  }
+
   const rect = renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
@@ -2986,7 +3343,23 @@ document.getElementById('closeAssemblyBtn').addEventListener('click', () => {
   toggleAssemblyBar(false);
 });
 window.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  if ((e.key === 'Backspace' || e.key === 'Delete') && measureMode && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+    e.preventDefault();
+    undoLastMeasurement();
+    return;
+  }
   if (e.key !== 'Escape') return;
+  if (measureMode) {
+    if (measurePendingPts.length > 0) {
+      measurePendingPts = [];
+      disposeGroup(measurePreviewGroup);
+      updateMeasureStatus();
+    } else {
+      setMeasureMode(null);
+    }
+    return;
+  }
   if (document.getElementById('assemblyBar').classList.contains('open')) {
     setAssemblyStage(6.0, true);
     toggleAssemblyBar(false);
@@ -3056,6 +3429,18 @@ document.getElementById('scaleToggleBtn').addEventListener('click', (e) => {
   applyAssemblyAndTransforms();
   updateDynamicScaleBar();
 });
+document.getElementById('measureToggleBtn').addEventListener('click', () => {
+  setMeasureMode(measureMode ? null : 'dist');
+});
+document.getElementById('measureDistBtn').addEventListener('click', () => setMeasureMode('dist'));
+document.getElementById('measureAngleBtn').addEventListener('click', () => setMeasureMode('angle'));
+document.getElementById('measureSnapBtn').addEventListener('click', (e) => {
+  measureSnapVertex = !measureSnapVertex;
+  e.currentTarget.classList.toggle('active', measureSnapVertex);
+});
+document.getElementById('measureUndoBtn').addEventListener('click', undoLastMeasurement);
+document.getElementById('measureClearBtn').addEventListener('click', clearAllMeasurements);
+document.getElementById('closeMeasureBtn').addEventListener('click', () => setMeasureMode(null));
 document.getElementById('dimsToggleBtn').addEventListener('click', () => setDimsVisibility(!showDims));
 
 function clampDrawerToViewport(drawer) {
