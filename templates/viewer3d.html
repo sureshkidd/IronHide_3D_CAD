@@ -1604,12 +1604,23 @@ function selectClearanceZone(idx) {
     .hud-k { color: var(--panel-muted); }
     .hud-v { color: var(--panel-text); font-weight: 600; text-align: right; }
     .cad-scale-tick {
-      font-size: 9.5px; font-weight: 700; color: var(--panel-muted);
+      font-size: 10px; font-weight: 700; color: var(--panel-text);
       background: var(--panel-bg); border: 1px solid var(--panel-border);
-      border-radius: 4px; padding: 1px 4px; white-space: nowrap;
+      border-radius: 4px; padding: 1px 5px; white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+      opacity: 0.92;
     }
+    .cad-scale-total {
+      font-size: 11px; font-weight: 800; color: #fff;
+      border-radius: 5px; padding: 2px 7px; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+    }
+    .cad-scale-total.axis-l { background: #1d4ed8; } /* Length (X) */
+    .cad-scale-total.axis-w { background: #0f766e; } /* Width/Depth (Z) */
+    .cad-scale-total.axis-h { background: #b45309; } /* Height (Y) */
     .cad-scale-bar {
-      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      position: absolute; bottom: 50px; right: 12px; left: auto; transform: none;
       background: var(--panel-bg); backdrop-filter: blur(8px);
       border: 1px solid var(--panel-border); border-radius: 8px;
       padding: .28rem .58rem; display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -2102,7 +2113,7 @@ let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3
 const cadEdgeMat = new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.68 });
 const dimLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.9 });
 const windingDimLineMat = new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.92 });
-const scaleLineMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.85 });
+const scaleLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.92 });
 
 // ---------------------------------------------------------------------------
 // PROCEDURAL PBR TEXTURES & MATERIALS
@@ -3147,14 +3158,14 @@ function buildInterPhaseJumpers(parent, labelParent, cfg, mats, onMeshCreated = 
 }
 
 function chooseNiceStepMm(spanMm) {
-  const candidates = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000];
-  const target = Math.max(50, spanMm / 5);
+  const candidates = [100, 200, 250, 500, 1000, 2000, 2500, 5000];
+  const target = Math.max(100, spanMm / 4);
   return candidates.find(c => c >= target) || 5000;
 }
 
-function addScaleTickLabel(parent, pos, text) {
+function addScaleTickLabel(parent, pos, text, cls = 'cad-scale-tick') {
   const div = document.createElement('div');
-  div.className = 'cad-scale-tick';
+  div.className = cls;
   div.textContent = text;
   const obj = new CSS2DObject(div);
   obj.position.copy(pos);
@@ -3164,47 +3175,77 @@ function addScaleTickLabel(parent, pos, text) {
 function build3DScaleRulers(parent, bbox) {
   const size = new THREE.Vector3();
   bbox.getSize(size);
-  const pad = Math.max(0.18, Math.max(size.x, size.z) * 0.08);
-  const tickLen = Math.max(0.05, Math.min(0.16, Math.max(size.x, size.z) * 0.03));
+  const maxFootprint = Math.max(size.x, size.z, 0.5);
+  const pad = Math.max(0.45, maxFootprint * 0.16);
+  const tickLen = Math.max(0.08, Math.min(0.22, maxFootprint * 0.045));
 
-  const yFloor = 0.008;
+  const yFloor = 0.012;
   const xMin = bbox.min.x, xMax = bbox.max.x;
   const zMin = bbox.min.z, zMax = bbox.max.z;
   const yMin = 0, yMax = bbox.max.y;
 
-  const xStepM = chooseNiceStepMm((xMax - xMin) * 1000) / 1000;
-  const zStepM = chooseNiceStepMm((zMax - zMin) * 1000) / 1000;
-  const yStepM = chooseNiceStepMm((yMax - yMin) * 1000) / 1000;
+  const spanX = xMax - xMin;
+  const spanZ = zMax - zMin;
+  const spanY = yMax - yMin;
 
+  const xStepM = chooseNiceStepMm(spanX * 1000) / 1000;
+  const zStepM = chooseNiceStepMm(spanZ * 1000) / 1000;
+  const yStepM = chooseNiceStepMm(spanY * 1000) / 1000;
+
+  const xRuler = xMax + pad;
+  const zRuler = zMax + pad;
   const segPts = [];
 
-  // 1. X-Axis (Length) ruler along front floor (+Z)
-  const zRuler = zMax + pad;
-  segPts.push(new THREE.Vector3(xMin, yFloor, zRuler), new THREE.Vector3(xMax, yFloor, zRuler));
-  for (let d = 0; d <= (xMax - xMin) + 1e-4; d += xStepM) {
-    const x = xMin + d;
-    segPts.push(new THREE.Vector3(x, yFloor, zRuler), new THREE.Vector3(x, yFloor, zRuler + tickLen));
-    addScaleTickLabel(parent, new THREE.Vector3(x, yFloor, zRuler + tickLen * 1.9), `${Math.round(d * 1000)}`);
-  }
-  addScaleTickLabel(parent, new THREE.Vector3((xMin + xMax) * 0.5, yFloor, zRuler + tickLen * 4.2), `L: ${Math.round((xMax - xMin) * 1000)} mm`);
+  // Shared Origin Marker (single "0" at front-right ruler intersection)
+  addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 1.4, yFloor, zRuler + tickLen * 1.4), '0');
 
-  // 2. Z-Axis (Depth) ruler along right floor (+X)
-  const xRuler = xMax + pad;
+  // 1. X-Axis (Length) along front floor (+Z), measured from xMax -> xMin so 0 sits at shared corner
+  segPts.push(new THREE.Vector3(xMin, yFloor, zRuler), new THREE.Vector3(xMax, yFloor, zRuler));
+  // Witness lines connecting front corners to X-ruler
+  segPts.push(new THREE.Vector3(xMin, yFloor, zMax), new THREE.Vector3(xMin, yFloor, zRuler + tickLen));
+  segPts.push(new THREE.Vector3(xMax, yFloor, zMax), new THREE.Vector3(xMax, yFloor, zRuler + tickLen));
+  for (let d = xStepM; d < spanX - xStepM * 0.35; d += xStepM) {
+    const x = xMax - d;
+    segPts.push(new THREE.Vector3(x, yFloor, zRuler), new THREE.Vector3(x, yFloor, zRuler + tickLen));
+    addScaleTickLabel(parent, new THREE.Vector3(x, yFloor, zRuler + tickLen * 2.1), `${Math.round(d * 1000)}`);
+  }
+  addScaleTickLabel(
+    parent,
+    new THREE.Vector3(xMin - tickLen * 1.2, yFloor, zRuler + tickLen * 2.1),
+    `L: ${Math.round(spanX * 1000).toLocaleString('en-IN')} mm`,
+    'cad-scale-total axis-l'
+  );
+
+  // 2. Z-Axis (Width/Depth) along right floor (+X), measured from zMax -> zMin
   segPts.push(new THREE.Vector3(xRuler, yFloor, zMin), new THREE.Vector3(xRuler, yFloor, zMax));
-  for (let d = 0; d <= (zMax - zMin) + 1e-4; d += zStepM) {
+  // Witness lines connecting right corners to Z-ruler
+  segPts.push(new THREE.Vector3(xMax, yFloor, zMin), new THREE.Vector3(xRuler + tickLen, yFloor, zMin));
+  segPts.push(new THREE.Vector3(xMax, yFloor, zMax), new THREE.Vector3(xRuler + tickLen, yFloor, zMax));
+  for (let d = zStepM; d < spanZ - zStepM * 0.35; d += zStepM) {
     const z = zMax - d;
     segPts.push(new THREE.Vector3(xRuler, yFloor, z), new THREE.Vector3(xRuler + tickLen, yFloor, z));
-    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.1, yFloor, z), `${Math.round(d * 1000)}`);
+    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.4, yFloor, z), `${Math.round(d * 1000)}`);
   }
-  addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 4.5, yFloor, (zMin + zMax) * 0.5), `W: ${Math.round((zMax - zMin) * 1000)} mm`);
+  addScaleTickLabel(
+    parent,
+    new THREE.Vector3(xRuler + tickLen * 2.4, yFloor, zMin - tickLen * 1.2),
+    `W: ${Math.round(spanZ * 1000).toLocaleString('en-IN')} mm`,
+    'cad-scale-total axis-w'
+  );
 
-  // 3. Y-Axis (Height) vertical ruler at front-right corner
+  // 3. Y-Axis (Height) vertical ruler at shared front-right corner (xRuler, zRuler)
   segPts.push(new THREE.Vector3(xRuler, yMin, zRuler), new THREE.Vector3(xRuler, yMax, zRuler));
-  for (let h = 0; h <= yMax + 1e-4; h += yStepM) {
+  segPts.push(new THREE.Vector3(xRuler, yMax, zRuler), new THREE.Vector3(xRuler + tickLen * 1.2, yMax, zRuler));
+  for (let h = yStepM; h < spanY - yStepM * 0.35; h += yStepM) {
     segPts.push(new THREE.Vector3(xRuler, h, zRuler), new THREE.Vector3(xRuler + tickLen, h, zRuler));
-    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.2, h, zRuler), `${Math.round(h * 1000)}`);
+    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.4, h, zRuler), `${Math.round(h * 1000)}`);
   }
-  addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.4, yMax + tickLen * 1.2, zRuler), `H: ${Math.round(yMax * 1000)} mm`);
+  addScaleTickLabel(
+    parent,
+    new THREE.Vector3(xRuler + tickLen * 2.4, yMax + tickLen * 0.6, zRuler),
+    `H: ${Math.round(spanY * 1000).toLocaleString('en-IN')} mm`,
+    'cad-scale-total axis-h'
+  );
 
   const rulerLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts), scaleLineMat);
   parent.add(rulerLines);
@@ -4162,7 +4203,7 @@ function applyTheme(dark) {
   grid.scale.copy(prevScale); scene.add(grid);
   cadEdgeMat.color.setHex(dark ? 0x090d16 : 0x1e293b); cadEdgeMat.opacity = dark ? 0.78 : 0.65;
   dimLineMat.color.setHex(dark ? 0x38bdf8 : 0x1d4ed8);
-  scaleLineMat.color.setHex(dark ? 0x94a3b8 : 0x334155);
+  scaleLineMat.color.setHex(dark ? 0x38bdf8 : 0x1d4ed8);
   shadowPlane.material.opacity = dark ? 0.38 : 0.22; scene.environmentIntensity = dark ? 0.72 : 0.88;
 }
 
