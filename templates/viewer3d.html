@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.6)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.7)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -309,6 +309,44 @@
     .cad-measure-sub {
       display: block; font-size: 9px; font-weight: 600; color: var(--panel-muted);
     }
+
+    /* Dual CoG & Rigging Bar */
+    .cog-bar {
+      position: absolute; top: 54px; left: 10px;
+      display: none; flex-wrap: wrap; align-items: center; gap: .32rem;
+      background: var(--panel-bg); backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border); border-radius: 9px;
+      padding: .3rem .52rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+      z-index: 12; max-width: calc(100% - 24px);
+    }
+    .cog-bar.open { display: flex; }
+    body.measure-active .cog-bar.open { top: 98px; }
+    .cog-readout {
+      font-size: .69rem; font-weight: 700; color: var(--panel-muted);
+      padding: 0 .38rem; border-left: 1px solid var(--panel-border);
+      white-space: nowrap;
+    }
+    .cog-readout strong { color: var(--panel-text); }
+    .cog-badge-pass { color: #16a34a; font-weight: 800; }
+    .cog-badge-warn { color: #d97706; font-weight: 800; }
+    body.dark-theme .cog-badge-pass { color: #4ade80; }
+    body.dark-theme .cog-badge-warn { color: #fbbf24; }
+    .cad-dim-label.cog-pill {
+      border-color: #f59e0b; background: rgba(15, 23, 42, 0.94); color: #fbbf24;
+      font-size: 10.5px; padding: 3px 8px; line-height: 1.3; text-align: center;
+    }
+    .cad-dim-label.cog-pill .cog-sub {
+      display: block; font-size: 9.2px; font-weight: 600; color: #e2e8f0;
+    }
+    .cad-dim-label.rigging-pill {
+      border-color: #16a34a; background: rgba(15, 23, 42, 0.92); color: #4ade80;
+      font-size: 10px; padding: 2px 7px;
+    }
+    .cad-dim-label.rigging-pill.warn { border-color: #d97706; color: #fbbf24; }
+    .cad-dim-label.untank-pill {
+      border-color: #0284c7; background: rgba(15, 23, 42, 0.92); color: #38bdf8;
+      font-size: 10px; padding: 2px 7px;
+    }
   </style>
 
   <script type="importmap">
@@ -338,7 +376,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.6</p>
+        <p>Parametric Transformer Visualizer · v4.9.7</p>
       </div>
     </div>
 
@@ -450,7 +488,7 @@
         <button class="tbtn" id="measureToggleBtn" title="Interactive 2-Point Distance & 3-Point Angle Measurement">📐 Measure</button>
         <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn" id="leadsToggleBtn" title="Toggle Phase & Tap Lead clocking badges">🏷️ Leads</button>
-        <button class="tbtn" id="cogToggleBtn" title="Toggle Active-Part Center of Gravity crane marker">🎯 CoG</button>
+        <button class="tbtn" id="cogToggleBtn" title="Toggle Dual Center of Gravity (Active / Shipping / Gross) & Rigging Data">🎯 CoG</button>
         <button class="tbtn active" id="edgesToggleBtn" title="Toggle SolidWorks CAD edge outlines">Edges</button>
         <button class="tbtn" id="themeToggleBtn" title="Switch Light / Dark studio backdrop">🌙 Dark</button>
         <button class="tbtn" id="snapshotBtn" title="Download high-res PNG render">📷 PNG</button>
@@ -467,6 +505,17 @@
       <button type="button" class="tbtn" id="measureClearBtn" title="Clear all measurements">🗑 Clear</button>
       <span class="measure-status" id="measureStatusText">Click Point 1 on any 3D surface</span>
       <button type="button" class="close-ribbon-btn" id="closeMeasureBtn" title="Exit measurement mode (Esc)">✕</button>
+    </div>
+
+    <!-- DUAL CENTER OF GRAVITY & RIGGING DATA BAR -->
+    <div class="cog-bar" id="cogBar" aria-label="Dual Center of Gravity and Rigging Data">
+      <span class="ctrl-label">CoG</span>
+      <button type="button" class="tbtn" data-cog-state="active" title="Untanking Lift: Core + Windings + Clamps">Active Lift</button>
+      <button type="button" class="tbtn" data-cog-state="shipping" title="Transport Weight: Oil-Drained / N2 Filled">Shipping (Dry)</button>
+      <button type="button" class="tbtn active" data-cog-state="gross" title="Total Gross Weight: Oil-Filled Assembled Unit">Total Gross</button>
+      <button type="button" class="tbtn active" id="riggingToggleBtn" title="Toggle 4-point crane slings, lifting lugs, jacking pads & untanking height">🏗️ Rigging</button>
+      <span class="cog-readout" id="cogReadoutText">Gross: —</span>
+      <button type="button" class="close-ribbon-btn" id="closeCogBtn" title="Hide CoG & Rigging overlay">✕</button>
     </div>
 
     <!-- 6-STAGE SHOP ASSEMBLY RIBBON (Auto-closes after use) -->
@@ -714,6 +763,9 @@ let measurePendingPts = [];
 let measureItems = [];
 let showLeadLabels = false;
 let showCogOverride = false;
+let cogState = 'gross'; // 'active' | 'shipping' | 'gross'
+let showRiggingOverlay = true;
+let currentCogPlan = null;
 let showClearanceZones = true;
 let isDarkTheme = false;
 let coreStepOverride = 'auto';
@@ -883,9 +935,21 @@ const measurePreviewMat = new THREE.LineBasicMaterial({ color: 0x06b6d4, transpa
 const measureDotDistMat = new THREE.MeshBasicMaterial({ color: 0xe11d48, depthTest: false });
 const measureDotAngleMat = new THREE.MeshBasicMaterial({ color: 0x7c3aed, depthTest: false });
 const measureSnapDotMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4, depthTest: false });
+const cogCrossMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false });
+const cogPlumbMat = new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 0.06, gapSize: 0.04, transparent: true, opacity: 0.85, depthTest: false });
+const cogSlingPassMat = new THREE.LineBasicMaterial({ color: 0x16a34a, transparent: true, opacity: 0.92, depthTest: false });
+const cogSlingWarnMat = new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.95, depthTest: false });
+const cogUntankMat = new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.92, depthTest: false });
+const cogSphereMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, depthTest: false });
+const cogLugMat = new THREE.MeshBasicMaterial({ color: 0xf97316, depthTest: false });
+const cogJackMat = new THREE.MeshBasicMaterial({ color: 0x0d9488, depthTest: false });
+const cogHookMat = new THREE.MeshBasicMaterial({ color: 0x16a34a, depthTest: false });
+
 const _measureProtectedMats = new Set([
   measureDistMat, measureDeltaMat, measureAngleMat, measurePreviewMat,
   measureDotDistMat, measureDotAngleMat, measureSnapDotMat,
+  cogCrossMat, cogPlumbMat, cogSlingPassMat, cogSlingWarnMat,
+  cogUntankMat, cogSphereMat, cogLugMat, cogJackMat, cogHookMat,
 ]);
 
 // ---------------------------------------------------------------------------
@@ -2086,6 +2150,300 @@ function updateDynamicScaleBar() {
   }
 }
 
+function computeCogAndRiggingPlan(spec, g) {
+  const coreKg = currentCoreCutPlan?.totalCoreMassKg || 0;
+  const condKg = currentWindingPlan?.totalConductorMassKg || 0;
+  const insulKg = currentWindingPlan?.totalInsulationMassKg || 0;
+  const leadKg = currentWindingPlan?.totalLeadTakeoffKg || 0;
+  const tankSteelKg = currentTankPlan?.totalTankSteelKg || 0;
+  const oilKg = currentTankPlan?.oilMassKg || 0;
+  const radKg = currentTankPlan?.radiatorMassKg || 0;
+  const consKg = currentTankPlan?.conservatorMassKg || 0;
+  const accKg = currentTankPlan?.accessoriesMassKg || 0;
+
+  const hvKv = Math.max(3.3, (Number(spec.hvVolt) || 11000) / 1000);
+  const lvKv = Math.max(0.24, (Number(spec.lvVolt) || 433) / 1000);
+  const rating = Math.max(25, Number(spec.rating) || 1000);
+
+  const hvBushEachKg = hvKv >= 220 ? 280 : (hvKv >= 110 ? 110 : (hvKv >= 60 ? 45 : (hvKv >= 22 ? 14 : 6)));
+  const hvBushKg = (3 + (g.hasHvNeutral ? 1 : 0)) * hvBushEachKg;
+  const lvBushKg = g.isHighCurrentLv
+    ? (g.isDualLv ? 160 : 95)
+    : ((g.isDualLv ? 6 : (3 + (g.hasLvNeutral ? 1 : 0))) * (lvKv <= 1.1 ? 4 : 18));
+  const mBoxKg = rating >= 2500 ? 65 : 35;
+  const oltcKg = rating >= 2500 ? 145 : 0;
+  const clampKg = Math.round(coreKg * 0.08 + condKg * 0.03);
+  const restAccKg = Math.max(0, accKg - hvBushKg - lvBushKg - mBoxKg - oltcKg - clampKg);
+
+  const activeComps = [
+    { name: 'Core & Clamps', m: coreKg + clampKg, x: 0, y: g.limbCenterY, z: 0 },
+    { name: 'LV & HV Windings', m: condKg + insulKg, x: 0, y: g.limbCenterY, z: 0 },
+    { name: 'Leads & Jumpers', m: leadKg, x: 0, y: g.topYokeY + g.yokeH * 0.15, z: g.isHighCurrentLv ? g.tankD * 0.14 : 0 },
+  ];
+
+  const shippingExtraComps = [
+    { name: 'Tank Body & Skid', m: tankSteelKg * 0.82, x: 0, y: g.tankBaseY + g.tankH * 0.45, z: 0 },
+    { name: 'Top Cover Flange', m: tankSteelKg * 0.18, x: 0, y: g.coverY + g.coverT * 0.5, z: 0 },
+    { name: 'Radiators (L+R)', m: radKg, x: 0, y: g.tankBaseY + g.tankH * 0.50, z: -g.tankD * 0.12 },
+    { name: 'Conservator (-X)', m: consKg, x: g.consX * 0.92, y: g.consY, z: g.consZ },
+    { name: 'HV Bushings', m: hvBushKg, x: g.hvShiftX, y: g.bushTopY + g.hvHeight * 0.42, z: g.hvZ },
+    { name: 'LV Terminals', m: lvBushKg, x: 0, y: g.isHighCurrentLv ? g.ductY : (g.bushTopY + g.coreW * 0.35), z: g.isHighCurrentLv ? g.ductZ : g.lvZ },
+    { name: 'Marshalling Box (+X)', m: mBoxKg, x: g.tankW * 0.5 + g.boxD * 0.45, y: g.tankBaseY + g.tankH * 0.36, z: g.tankD * 0.34 },
+    { name: 'OLTC Box (-X)', m: oltcKg, x: -(g.tankW * 0.5 + g.boxD * 0.5), y: g.tankBaseY + g.tankH * 0.46, z: g.tankD * 0.32 },
+    { name: 'Fittings & Rollers', m: restAccKg, x: 0, y: g.tankBaseY + g.tankH * 0.22, z: 0 },
+  ];
+
+  const oilComp = [{ name: 'Insulating Oil', m: oilKg, x: 0, y: g.tankBaseY + g.tankH * 0.50, z: 0 }];
+
+  const centroidOf = (list, label, shortLabel) => {
+    let sumM = 0, sumX = 0, sumY = 0, sumZ = 0;
+    for (const c of list) {
+      if (c.m <= 0) continue;
+      sumM += c.m;
+      sumX += c.m * c.x;
+      sumY += c.m * c.y;
+      sumZ += c.m * c.z;
+    }
+    const safeM = Math.max(sumM, 1e-6);
+    const cx = sumX / safeM, cy = sumY / safeM, cz = sumZ / safeM;
+    return {
+      label,
+      shortLabel,
+      massKg: Math.round(sumM),
+      pos: new THREE.Vector3(cx, cy, cz),
+      dxMm: Math.round(cx * 1000),
+      dyMm: Math.round(cy * 1000),
+      dzMm: Math.round(cz * 1000),
+      dyBaseMm: Math.round((cy - g.tankBaseY) * 1000),
+    };
+  };
+
+  const active = centroidOf(activeComps, 'Active-Part Lift (Untanking)', 'Active Lift');
+  const shipping = centroidOf([...activeComps, ...shippingExtraComps], 'Shipping Weight (Oil-Drained)', 'Shipping (Dry)');
+  const gross = centroidOf([...activeComps, ...shippingExtraComps, ...oilComp], 'Total Gross Weight (Oil-Filled)', 'Total Gross');
+
+  // 4 Tank Lifting Lugs & 4 Jacking Pads
+  const ribD = Math.max(0.024, g.coreW * 0.09);
+  const lugX = g.tankW * 0.5 + ribD * 0.55;
+  const lugY = g.tankBaseY + g.tankH * 0.86;
+  const lugZ = g.tankD * 0.34;
+  const liftingLugs = [
+    new THREE.Vector3(-lugX, lugY,  lugZ),
+    new THREE.Vector3( lugX, lugY,  lugZ),
+    new THREE.Vector3( lugX, lugY, -lugZ),
+    new THREE.Vector3(-lugX, lugY, -lugZ),
+  ];
+
+  const jackX = g.tankW * 0.5 + ribD * 0.60;
+  const jackY = g.tankBaseY + g.coreW * 0.18;
+  const jackZ = g.tankD * 0.34;
+  const jackingPads = [
+    new THREE.Vector3(-jackX, jackY,  jackZ),
+    new THREE.Vector3( jackX, jackY,  jackZ),
+    new THREE.Vector3( jackX, jackY, -jackZ),
+    new THREE.Vector3(-jackX, jackY, -jackZ),
+  ];
+
+  const activeLiftPts = [
+    new THREE.Vector3(-g.limbSpacing * 0.68, g.topYokeY + g.yokeH * 0.22, 0),
+    new THREE.Vector3( g.limbSpacing * 0.68, g.topYokeY + g.yokeH * 0.22, 0),
+  ];
+
+  // Untanking Height = Tank cover height + Active Part height + overhead hook/sling clearance
+  const activePartH = g.totalCoreH + g.coreW * 0.22;
+  const slingClearance = Math.max(0.65, g.tankW * 0.30);
+  const untankingHeightM = g.coverY + activePartH + slingClearance;
+
+  return {
+    states: { active, shipping, gross },
+    liftingLugs,
+    jackingPads,
+    activeLiftPts,
+    lugSpanLMm: Math.round(lugX * 2000),
+    lugSpanWMm: Math.round(lugZ * 2000),
+    jackSpanLMm: Math.round(jackX * 2000),
+    jackSpanWMm: Math.round(jackZ * 2000),
+    untankingHeightM,
+    untankingHeightMm: Math.round(untankingHeightM * 1000),
+    coreW: g.coreW,
+    hvOuterR: g.hvOuterR,
+    tankW: g.tankW,
+    tankD: g.tankD,
+    coverY: g.coverY,
+    bushMaxY: g.bushMaxY,
+    radMaxX: g.radMaxX,
+  };
+}
+
+function rebuildCogVisuals() {
+  if (!groups.cogMarker || !currentCogPlan) return;
+  disposeGroup(groups.cogMarker);
+
+  const plan = currentCogPlan;
+  const stData = plan.states[cogState] || plan.states.gross;
+  const pos = stData.pos;
+
+  // Update 6-stage chip
+  const chip = document.getElementById('cogSummaryChip');
+  if (chip) chip.textContent = `Active Lift: ${plan.states.active.massKg.toLocaleString('en-IN')} kg`;
+
+  // 1. 3D CoG Centroid Sphere + X/Y/Z Crosshair
+  const cogRadius = Math.max(0.05, plan.coreW * 0.16);
+  const cogSphere = new THREE.Mesh(new THREE.SphereGeometry(cogRadius, 18, 18), cogSphereMat);
+  cogSphere.position.copy(pos);
+  cogSphere.renderOrder = 996;
+  groups.cogMarker.add(cogSphere);
+
+  const armLen = Math.max(0.32, plan.coreW * 1.1);
+  const crossPts = [
+    new THREE.Vector3(pos.x - armLen, pos.y, pos.z), new THREE.Vector3(pos.x + armLen, pos.y, pos.z),
+    new THREE.Vector3(pos.x, pos.y - armLen, pos.z), new THREE.Vector3(pos.x, pos.y + armLen, pos.z),
+    new THREE.Vector3(pos.x, pos.y, pos.z - armLen), new THREE.Vector3(pos.x, pos.y, pos.z + armLen),
+  ];
+  const crossLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(crossPts), cogCrossMat);
+  crossLines.renderOrder = 995;
+  groups.cogMarker.add(crossLines);
+
+  // Vertical plumb line to floor (Y = 0) + floor crosshair
+  const floorPt = new THREE.Vector3(pos.x, 0.015, pos.z);
+  const plumbLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pos, floorPt]), cogPlumbMat);
+  plumbLine.computeLineDistances();
+  plumbLine.renderOrder = 994;
+  groups.cogMarker.add(plumbLine);
+
+  const floorRing = new THREE.Mesh(new THREE.RingGeometry(cogRadius * 0.9, cogRadius * 1.35, 24), cogSphereMat);
+  floorRing.rotation.x = -Math.PI / 2;
+  floorRing.position.copy(floorPt);
+  floorRing.renderOrder = 995;
+  groups.cogMarker.add(floorRing);
+
+  // Format offsets respecting mm / m toggle
+  const fmtSigned = (mm) => {
+    const sign = mm > 0 ? '+' : (mm < 0 ? '-' : '');
+    return `${sign}${formatLen(Math.abs(mm))}`;
+  };
+  const tonsStr = (stData.massKg / 1000).toFixed(2);
+  const offsetStr = `ΔX ${fmtSigned(stData.dxMm)} · Y ${formatLen(stData.dyMm)} · ΔZ ${fmtSigned(stData.dzMm)}`;
+
+  const cogDiv = document.createElement('div');
+  cogDiv.className = 'cad-dim-label cog-pill';
+  cogDiv.innerHTML = `🎯 ${stData.shortLabel}: ${stData.massKg.toLocaleString('en-IN')} kg (${tonsStr} t)<span class="cog-sub">${offsetStr}</span>`;
+  const cogLabelObj = new CSS2DObject(cogDiv);
+  cogLabelObj.position.set(pos.x, pos.y + armLen * 0.62, pos.z + plan.hvOuterR * 0.55);
+  groups.cogMarker.add(cogLabelObj);
+
+  // 2. Rigging Overlay: 4-Point Crane Slings, Lifting Lugs, Jacking Pads & Untanking Height
+  let minAngleDeg = 90;
+  let slingPass = true;
+
+  if (showRiggingOverlay) {
+    const anchorPts = (cogState === 'active') ? plan.activeLiftPts : plan.liftingLugs;
+    const maxHoriz = Math.max(...anchorPts.map(p => Math.hypot(p.x - pos.x, p.z - pos.z)), 0.35);
+    const minHookClearY = Math.max(plan.bushMaxY + 0.35, anchorPts[0].y + maxHoriz * Math.tan(THREE.MathUtils.degToRad(63)));
+    const hookPt = new THREE.Vector3(pos.x, minHookClearY, pos.z);
+
+    // Compute exact sling angles from horizontal for each sling
+    const angles = anchorPts.map((p) => {
+      const horiz = Math.hypot(hookPt.x - p.x, hookPt.z - p.z);
+      const vert = Math.max(0.05, hookPt.y - p.y);
+      return THREE.MathUtils.radToDeg(Math.atan2(vert, horiz));
+    });
+    minAngleDeg = Math.min(...angles);
+    slingPass = minAngleDeg >= 60.0;
+
+    const slingMat = slingPass ? cogSlingPassMat : cogSlingWarnMat;
+    const slingPts = [];
+    for (const p of anchorPts) {
+      slingPts.push(p.clone(), hookPt.clone());
+    }
+    const slingLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(slingPts), slingMat);
+    slingLines.renderOrder = 994;
+    groups.cogMarker.add(slingLines);
+
+    // Crane hook ring
+    const hookRing = new THREE.Mesh(new THREE.TorusGeometry(cogRadius * 1.4, cogRadius * 0.28, 10, 20), cogHookMat);
+    hookRing.position.copy(hookPt);
+    hookRing.renderOrder = 996;
+    groups.cogMarker.add(hookRing);
+
+    const hookDiv = document.createElement('div');
+    hookDiv.className = `cad-dim-label rigging-pill${slingPass ? '' : ' warn'}`;
+    hookDiv.textContent = `🏗️ ${anchorPts.length}-Pt Sling · Min ${minAngleDeg.toFixed(1)}° (${slingPass ? 'PASS ≥60°' : 'WARN <60°'})`;
+    const hookLabel = new CSS2DObject(hookDiv);
+    hookLabel.position.set(hookPt.x, hookPt.y + cogRadius * 2.8, hookPt.z);
+    groups.cogMarker.add(hookLabel);
+
+    // Highlight 4 Lifting Lugs (orange) & 4 Jacking Pads (teal)
+    const pinR = Math.max(0.028, plan.coreW * 0.085);
+    const pinGeo = new THREE.SphereGeometry(pinR, 10, 10);
+    for (const lp of plan.liftingLugs) {
+      const m = new THREE.Mesh(pinGeo, cogLugMat);
+      m.position.copy(lp);
+      m.renderOrder = 995;
+      groups.cogMarker.add(m);
+    }
+    for (const jp of plan.jackingPads) {
+      const m = new THREE.Mesh(pinGeo, cogJackMat);
+      m.position.copy(jp);
+      m.renderOrder = 995;
+      groups.cogMarker.add(m);
+    }
+
+    // Untanking Height Vertical Dimension Line on clear +X side
+    const dimX = plan.radMaxX + Math.max(0.42, plan.coreW * 0.9);
+    const dimZ = 0;
+    const tick = Math.max(0.10, plan.coreW * 0.28);
+    const untankPts = [
+      new THREE.Vector3(dimX, 0, dimZ), new THREE.Vector3(dimX, plan.untankingHeightM, dimZ),
+      new THREE.Vector3(dimX - tick, 0, dimZ), new THREE.Vector3(dimX + tick, 0, dimZ),
+      new THREE.Vector3(dimX - tick, plan.untankingHeightM, dimZ), new THREE.Vector3(dimX + tick, plan.untankingHeightM, dimZ),
+    ];
+    const untankLine = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(untankPts), cogUntankMat);
+    untankLine.renderOrder = 994;
+    groups.cogMarker.add(untankLine);
+
+    const untankDiv = document.createElement('div');
+    untankDiv.className = 'cad-dim-label untank-pill';
+    untankDiv.textContent = `⬆ Untanking H: ${formatLen(plan.untankingHeightMm)}`;
+    const untankLabel = new CSS2DObject(untankDiv);
+    untankLabel.position.set(dimX + tick * 1.4, plan.untankingHeightM * 0.56, dimZ);
+    groups.cogMarker.add(untankLabel);
+  }
+
+  // 3. Update Floating CoG & Rigging Bar Readout
+  const readout = document.getElementById('cogReadoutText');
+  if (readout) {
+    const slingHtml = showRiggingOverlay
+      ? ` · Sling: <span class="${slingPass ? 'cog-badge-pass' : 'cog-badge-warn'}">${minAngleDeg.toFixed(1)}°</span>`
+      : '';
+    readout.innerHTML =
+      `<strong>${stData.massKg.toLocaleString('en-IN')} kg</strong> (${tonsStr}t) · ` +
+      `${offsetStr} · Untank H: <strong>${formatLen(plan.untankingHeightMm)}</strong> · ` +
+      `4×Lugs: ${formatLen(plan.lugSpanLMm)}×${formatLen(plan.lugSpanWMm)}${slingHtml}`;
+  }
+
+  const st = assemblyStage;
+  const cogVis = showCogOverride || (st >= 3.6 && st < 5.3);
+  syncCss2DGroupVisibility(groups.cogMarker, cogVis);
+}
+
+function setCogState(nextState) {
+  cogState = nextState;
+  document.querySelectorAll('[data-cog-state]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.cogState === cogState);
+  });
+  rebuildCogVisuals();
+  applyAssemblyAndTransforms();
+}
+
+function toggleCogOverlay(forceState) {
+  showCogOverride = (typeof forceState === 'boolean') ? forceState : !showCogOverride;
+  document.getElementById('cogToggleBtn').classList.toggle('active', showCogOverride);
+  document.getElementById('cogBar').classList.toggle('open', showCogOverride);
+  rebuildCogVisuals();
+  applyAssemblyAndTransforms();
+}
+
 function buildTransformer(spec, reframeCamera = false) {
   clearAllMeasurements();
   disposeGroup(rootGroup);
@@ -2415,25 +2773,7 @@ function buildTransformer(spec, reframeCamera = false) {
   addDimCallout(groups.windingDims, new THREE.Vector3(lxLeft - hvOuterR, wBotY - coreW * 0.08, 0), new THREE.Vector3(lxLeft + hvOuterR, wBotY - coreW * 0.08, 0), new THREE.Vector3(lxLeft, wBotY - coreW * 0.24, 0), `Finished OD: Ø ${currentWindingPlan.finishedOdMm} mm`, true);
   addDimCallout(groups.windingDims, new THREE.Vector3(lxRight + hvOuterR * 1.15, limbCenterY - windingH * 0.5, 0), new THREE.Vector3(lxRight + hvOuterR * 1.15, limbCenterY + windingH * 0.5, 0), new THREE.Vector3(lxRight + hvOuterR * 1.55, limbCenterY, 0), `Coil H: ${currentWindingPlan.coilHeightMm} mm`, true);
 
-  // 3B. Active-Part Center of Gravity (CoG) Marker
-  const activeLiftKg = currentCoreCutPlan.totalCoreMassKg + currentWindingPlan.totalConductorMassKg + currentWindingPlan.totalInsulationMassKg + (currentWindingPlan.totalLeadTakeoffKg || 0);
-  document.getElementById('cogSummaryChip').textContent = `Active Lift: ${activeLiftKg.toLocaleString('en-IN')} kg`;
-
-  const cogRadius = Math.max(0.045, coreW * 0.16);
-  const cogSphere = new THREE.Mesh(new THREE.SphereGeometry(cogRadius, 18, 18), mats.cogAmber);
-  cogSphere.position.set(0, limbCenterY, 0);
-  groups.cogMarker.add(cogSphere);
-
-  const armLen = Math.max(0.32, coreW * 1.15), cogLineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b });
-  groups.cogMarker.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-armLen, limbCenterY, 0), new THREE.Vector3(armLen, limbCenterY, 0)]), cogLineMat));
-  groups.cogMarker.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, limbCenterY - armLen, 0), new THREE.Vector3(0, limbCenterY + armLen, 0)]), cogLineMat));
-
-  const cogDiv = document.createElement('div');
-  cogDiv.className = 'cad-dim-label cog-pill';
-  cogDiv.textContent = `🎯 Active CoG · Lift Weight: ${activeLiftKg.toLocaleString('en-IN')} kg`;
-  const cogLabelObj = new CSS2DObject(cogDiv);
-  cogLabelObj.position.set(0, limbCenterY + armLen * 0.65, hvOuterR * 0.9);
-  groups.cogMarker.add(cogLabelObj);
+  // 3B. Active-Part & Gross CoG + Rigging Data (computed after tank & bbox assembly)
 
   // 4. Mild Steel Main Tank, Roller Wheels, Rails, Stiffeners & Boxes
   const tankMat = tankMode === 'xray' ? mats.tankXray : mats.tankSolid;
@@ -2497,10 +2837,12 @@ function buildTransformer(spec, reframeCamera = false) {
       const px = xSign * (tankW * 0.5 - tankW * 0.05);
       const fRib = addCadMesh(groups.tank, new THREE.BoxGeometry(ribW, ribH, ribD), mats.tankSolid);
       fRib.position.set(px, tankBaseY + tankH * 0.5, tankD * 0.5 + ribD * 0.45);
-      const lug = addCadMesh(groups.tank, new THREE.BoxGeometry(ribD * 1.4, coreW * 0.24, coreW * 0.18), mats.tankSolid);
-      lug.position.set(xSign * (tankW * 0.5 + ribD * 0.55), tankBaseY + tankH * 0.86, tankD * 0.34);
-      const jack = addCadMesh(groups.tank, new THREE.BoxGeometry(ribD * 1.5, coreW * 0.18, coreW * 0.22), mats.tankSolid);
-      jack.position.set(xSign * (tankW * 0.5 + ribD * 0.6), tankBaseY + coreW * 0.18, tankD * 0.34);
+      for (const zSign of [-1, 1]) {
+        const lug = addCadMesh(groups.tank, new THREE.BoxGeometry(ribD * 1.4, coreW * 0.24, coreW * 0.18), mats.tankSolid);
+        lug.position.set(xSign * (tankW * 0.5 + ribD * 0.55), tankBaseY + tankH * 0.86, zSign * tankD * 0.34);
+        const jack = addCadMesh(groups.tank, new THREE.BoxGeometry(ribD * 1.5, coreW * 0.18, coreW * 0.22), mats.tankSolid);
+        jack.position.set(xSign * (tankW * 0.5 + ribD * 0.6), tankBaseY + coreW * 0.18, zSign * tankD * 0.34);
+      }
     }
 
     const valveBody = addCadMesh(groups.tank, new THREE.CylinderGeometry(coreW * 0.045, coreW * 0.045, coreW * 0.16, 12), mats.brassValve, { edges: false });
@@ -2809,6 +3151,16 @@ function buildTransformer(spec, reframeCamera = false) {
   lastModelBbox = bbox.clone();
   build3DScaleRulers(groups.scaleRuler, lastModelBbox);
 
+  currentCogPlan = computeCogAndRiggingPlan(spec, {
+    coreW, yokeH, totalCoreH, limbSpacing, limbCenterY, topYokeY,
+    hvOuterR, tankW, tankD, tankH, tankBaseY, coverY, coverT,
+    consX, consY, consZ, hvZ, lvZ, hvShiftX, bushTopY, hvHeight,
+    ductY, ductZ, boxD, hasHvNeutral, hasLvNeutral, isDualLv, isHighCurrentLv,
+    bushMaxY: bbox.max.y,
+    radMaxX: bbox.max.x,
+  });
+  rebuildCogVisuals();
+
   const desiredHalfM = Math.max(4, Math.ceil(Math.max(size.x, size.z, radius) * 1.8));
   rebuildMetricFloorGrid(desiredHalfM, isDarkTheme);
   const shadowScale = Math.max(0.35, (metricGridHalfM * 2) / 36);
@@ -2887,7 +3239,7 @@ function applyAssemblyAndTransforms() {
   groups.hv.position.set(0, activeCraneLift + hvDrop + e * s * 0.18, e * s * 0.42);
   groups.risers.position.set(0, activeCraneLift + riserDrop + e * s * 0.24, e * s * 0.28);
   groups.jumpers.position.set(0, activeCraneLift + riserDrop + e * s * 0.24, e * s * 0.28);
-  groups.cogMarker.position.set(0, activeCraneLift, 0);
+  groups.cogMarker.position.set(0, cogState === 'active' ? activeCraneLift : 0, 0);
 
   groups.tank.position.set(0, 0, -e * s * 0.35);
   groups.cover.position.set(0, finalDrop + e * s * 0.55, 0);
@@ -3625,6 +3977,7 @@ document.getElementById('unitToggleBtn').addEventListener('click', (e) => {
   if (groups.scaleRuler && lastModelBbox) {
     build3DScaleRulers(groups.scaleRuler, lastModelBbox);
   }
+  rebuildCogVisuals();
   updateDynamicScaleBar();
 });
 document.getElementById('measureToggleBtn').addEventListener('click', () => {
@@ -3707,7 +4060,16 @@ function initDraggableBayDrawers() {
 }
 initDraggableBayDrawers();
 document.getElementById('leadsToggleBtn').addEventListener('click', () => setLeadLabelsVisibility(!showLeadLabels));
-document.getElementById('cogToggleBtn').addEventListener('click', (e) => { showCogOverride = !showCogOverride; e.currentTarget.classList.toggle('active', showCogOverride); applyAssemblyAndTransforms(); });
+document.getElementById('cogToggleBtn').addEventListener('click', () => toggleCogOverlay());
+document.getElementById('closeCogBtn').addEventListener('click', () => toggleCogOverlay(false));
+document.querySelectorAll('[data-cog-state]').forEach((btn) => {
+  btn.addEventListener('click', () => setCogState(btn.dataset.cogState));
+});
+document.getElementById('riggingToggleBtn').addEventListener('click', (e) => {
+  showRiggingOverlay = !showRiggingOverlay;
+  e.currentTarget.classList.toggle('active', showRiggingOverlay);
+  rebuildCogVisuals();
+});
 document.getElementById('edgesToggleBtn').addEventListener('click', (e) => { showCadEdges = !showCadEdges; e.currentTarget.classList.toggle('active', showCadEdges); for (const line of cadEdgeLines) line.visible = showCadEdges; });
 document.getElementById('themeToggleBtn').addEventListener('click', () => applyTheme(!isDarkTheme));
 
