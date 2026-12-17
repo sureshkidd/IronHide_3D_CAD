@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.5)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.6)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -260,7 +260,14 @@
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.10); z-index: 10; pointer-events: none;
     }
     .cad-scale-bar.hidden { display: none; }
+    .cad-scale-top { display: flex; align-items: center; gap: .45rem; }
     .cad-scale-label { font-size: .68rem; font-weight: 800; color: var(--panel-text); letter-spacing: .2px; }
+    .cad-scale-ratio {
+      font-size: .64rem; font-weight: 800; color: var(--accent);
+      background: var(--row-hover); border: 1px solid var(--panel-border);
+      border-radius: 4px; padding: 0 4px; white-space: nowrap;
+    }
+    .cad-scale-meta { font-size: .60rem; font-weight: 600; color: var(--panel-muted); white-space: nowrap; }
     .cad-scale-graphic {
       position: relative; height: 7px; border-left: 2px solid var(--accent);
       border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent);
@@ -331,7 +338,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.5</p>
+        <p>Parametric Transformer Visualizer · v4.9.6</p>
       </div>
     </div>
 
@@ -423,8 +430,10 @@
         <span class="ctrl-label">View</span>
         <button class="tbtn" data-cam="iso">Iso</button>
         <button class="tbtn" data-cam="front">Front</button>
+        <button class="tbtn" data-cam="side">Side</button>
         <button class="tbtn" data-cam="top">Top</button>
         <button class="tbtn" data-cam="windings">Windings</button>
+        <button class="tbtn" id="orthoToggleBtn" title="Toggle Orthographic (true-to-scale) / Perspective camera">Ortho</button>
       </div>
 
       <div class="ctrl-group">
@@ -437,6 +446,7 @@
       <div class="ctrl-group">
         <button class="tbtn" id="assemblyToggleBtn" title="Open / Close 6-Stage Shop Assembly Timeline">🎬 6-Stage</button>
         <button class="tbtn" id="scaleToggleBtn" title="Toggle 3D measurement rulers & live scale bar">📐 Scale</button>
+        <button class="tbtn" id="unitToggleBtn" title="Switch measurement display units between mm and m">mm</button>
         <button class="tbtn" id="measureToggleBtn" title="Interactive 2-Point Distance & 3-Point Angle Measurement">📐 Measure</button>
         <button class="tbtn" id="dimsToggleBtn" title="Toggle 3D millimeter dimension lines">📏 Dims</button>
         <button class="tbtn" id="leadsToggleBtn" title="Toggle Phase & Tap Lead clocking badges">🏷️ Leads</button>
@@ -618,8 +628,12 @@
     </div>
 
     <div id="cadScaleBar" class="cad-scale-bar hidden" aria-label="Dynamic CAD Scale Bar">
-      <span id="cadScaleLabel" class="cad-scale-label">1,000 mm</span>
+      <div class="cad-scale-top">
+        <span id="cadScaleLabel" class="cad-scale-label">1,000 mm</span>
+        <span id="cadScaleRatio" class="cad-scale-ratio">Persp</span>
+      </div>
       <div id="cadScaleGraphic" class="cad-scale-graphic" style="width: 100px;"></div>
+      <span id="cadScaleMeta" class="cad-scale-meta">Grid: 500 mm minor / 1 m major</span>
     </div>
 
     <div class="layers-bar">
@@ -689,6 +703,11 @@ let autoCloseTimer = null;
 let showCadEdges = true;
 let showDims = false;
 let showScale = false;
+let isOrtho = false;
+let orthoFrustumHalfH = 3.5;
+let displayUnit = 'mm'; // 'mm' | 'm'
+let metricGridHalfM = 10;
+let lastModelBbox = null;
 let measureMode = null; // null | 'dist' | 'angle'
 let measureSnapVertex = true;
 let measurePendingPts = [];
@@ -721,7 +740,9 @@ const host = document.getElementById('canvasHost');
 const labelHost = document.getElementById('labelHost');
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 250);
+const perspCamera = new THREE.PerspectiveCamera(38, 1, 0.05, 250);
+const orthoCamera = new THREE.OrthographicCamera(-5, 5, 5, -5, -200, 250);
+let camera = perspCamera;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
@@ -747,6 +768,8 @@ controls.dampingFactor = 0.06;
 controls.screenSpacePanning = true;
 controls.zoomToCursor = true;
 controls.zoomSpeed = 1.4;
+controls.minZoom = 0.2;
+controls.maxZoom = 18;
 controls.maxPolarAngle = Math.PI * 0.485;
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.85));
@@ -771,8 +794,59 @@ const rimLight = new THREE.DirectionalLight(0xfef3c7, 0.4);
 rimLight.position.set(0, 7, -13);
 scene.add(rimLight);
 
-let grid = new THREE.GridHelper(28, 36, 0x94a3b8, 0xcbd5e1);
-scene.add(grid);
+function buildMetricFloorGrid(halfM, dark) {
+  const grp = new THREE.Group();
+  const h = Math.max(4, Math.min(28, Math.ceil(halfM)));
+  const minorPts = [];
+  const majorPts = [];
+  const axisPts = [];
+
+  for (let i = -h * 2; i <= h * 2; i++) {
+    const pos = i * 0.5; // exact 500 mm step
+    const targetArr = (i === 0) ? axisPts : ((i % 2 === 0) ? majorPts : minorPts);
+    targetArr.push(new THREE.Vector3(pos, 0, -h), new THREE.Vector3(pos, 0, h));
+    targetArr.push(new THREE.Vector3(-h, 0, pos), new THREE.Vector3(h, 0, pos));
+  }
+
+  const minorMat = new THREE.LineBasicMaterial({
+    color: dark ? 0x1e293b : 0xdbe3ee,
+    transparent: true,
+    opacity: dark ? 0.65 : 0.78,
+  });
+  const majorMat = new THREE.LineBasicMaterial({
+    color: dark ? 0x3b4d68 : 0x94a3b8,
+    transparent: true,
+    opacity: dark ? 0.85 : 0.88,
+  });
+  const axisMat = new THREE.LineBasicMaterial({
+    color: dark ? 0x475569 : 0x64748b,
+    transparent: true,
+    opacity: 0.92,
+  });
+
+  const minorLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(minorPts), minorMat);
+  minorLines.position.y = 0.0002;
+  const majorLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(majorPts), majorMat);
+  majorLines.position.y = 0.0006;
+  const axisLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(axisPts), axisMat);
+  axisLines.position.y = 0.0010;
+
+  grp.add(minorLines, majorLines, axisLines);
+  return grp;
+}
+
+function rebuildMetricFloorGrid(halfM = metricGridHalfM, dark = isDarkTheme) {
+  metricGridHalfM = Math.max(4, Math.min(28, Math.ceil(halfM)));
+  if (grid) {
+    disposeGroup(grid);
+    scene.remove(grid);
+  }
+  grid = buildMetricFloorGrid(metricGridHalfM, dark);
+  scene.add(grid);
+}
+
+let grid = null;
+rebuildMetricFloorGrid(10, false);
 
 const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), new THREE.ShadowMaterial({ opacity: 0.24 }));
 shadowPlane.rotation.x = -Math.PI / 2;
@@ -1856,6 +1930,22 @@ function buildInterPhaseJumpers(parent, labelParent, cfg, mats, onMeshCreated = 
   }
 }
 
+function formatLen(mmVal, decimalsM = 2) {
+  if (displayUnit === 'm') {
+    return `${(mmVal / 1000).toFixed(decimalsM)} m`;
+  }
+  return `${Math.round(mmVal).toLocaleString('en-IN')} mm`;
+}
+
+function formatScaleTick(mmVal) {
+  if (displayUnit === 'm') {
+    const m = mmVal / 1000;
+    const dec = (Math.abs(mmVal % 1000) < 1e-3) ? 0 : ((Math.abs(mmVal % 500) < 1e-3) ? 1 : 2);
+    return `${m.toFixed(dec)}m`;
+  }
+  return `${Math.round(mmVal)}`;
+}
+
 function chooseNiceStepMm(spanMm) {
   const candidates = [100, 200, 250, 500, 1000, 2000, 2500, 5000];
   const target = Math.max(100, spanMm / 4);
@@ -1872,6 +1962,8 @@ function addScaleTickLabel(parent, pos, text, cls = 'cad-scale-tick') {
 }
 
 function build3DScaleRulers(parent, bbox) {
+  disposeGroup(parent);
+  if (!bbox) return;
   const size = new THREE.Vector3();
   bbox.getSize(size);
   const maxFootprint = Math.max(size.x, size.z, 0.5);
@@ -1905,12 +1997,12 @@ function build3DScaleRulers(parent, bbox) {
   for (let d = xStepM; d < spanX - xStepM * 0.35; d += xStepM) {
     const x = xMax - d;
     segPts.push(new THREE.Vector3(x, yFloor, zRuler), new THREE.Vector3(x, yFloor, zRuler + tickLen));
-    addScaleTickLabel(parent, new THREE.Vector3(x, yFloor, zRuler + tickLen * 2.1), `${Math.round(d * 1000)}`);
+    addScaleTickLabel(parent, new THREE.Vector3(x, yFloor, zRuler + tickLen * 2.1), formatScaleTick(d * 1000));
   }
   addScaleTickLabel(
     parent,
     new THREE.Vector3(xMin - tickLen * 1.2, yFloor, zRuler + tickLen * 2.1),
-    `L: ${Math.round(spanX * 1000).toLocaleString('en-IN')} mm`,
+    `L: ${formatLen(spanX * 1000)}`,
     'cad-scale-total axis-l'
   );
 
@@ -1921,12 +2013,12 @@ function build3DScaleRulers(parent, bbox) {
   for (let d = zStepM; d < spanZ - zStepM * 0.35; d += zStepM) {
     const z = zMax - d;
     segPts.push(new THREE.Vector3(xRuler, yFloor, z), new THREE.Vector3(xRuler + tickLen, yFloor, z));
-    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.4, yFloor, z), `${Math.round(d * 1000)}`);
+    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.4, yFloor, z), formatScaleTick(d * 1000));
   }
   addScaleTickLabel(
     parent,
     new THREE.Vector3(xRuler + tickLen * 2.4, yFloor, zMin - tickLen * 1.2),
-    `W: ${Math.round(spanZ * 1000).toLocaleString('en-IN')} mm`,
+    `W: ${formatLen(spanZ * 1000)}`,
     'cad-scale-total axis-w'
   );
 
@@ -1935,17 +2027,18 @@ function build3DScaleRulers(parent, bbox) {
   segPts.push(new THREE.Vector3(xRuler, yMax, zRuler), new THREE.Vector3(xRuler + tickLen * 1.2, yMax, zRuler));
   for (let h = yStepM; h < spanY - yStepM * 0.35; h += yStepM) {
     segPts.push(new THREE.Vector3(xRuler, h, zRuler), new THREE.Vector3(xRuler + tickLen, h, zRuler));
-    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.4, h, zRuler), `${Math.round(h * 1000)}`);
+    addScaleTickLabel(parent, new THREE.Vector3(xRuler + tickLen * 2.4, h, zRuler), formatScaleTick(h * 1000));
   }
   addScaleTickLabel(
     parent,
     new THREE.Vector3(xRuler + tickLen * 2.4, yMax + tickLen * 0.6, zRuler),
-    `H: ${Math.round(spanY * 1000).toLocaleString('en-IN')} mm`,
+    `H: ${formatLen(spanY * 1000)}`,
     'cad-scale-total axis-h'
   );
 
   const rulerLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts), scaleLineMat);
   parent.add(rulerLines);
+  syncCss2DGroupVisibility(parent, showScale);
 }
 
 function updateDynamicScaleBar() {
@@ -1955,8 +2048,13 @@ function updateDynamicScaleBar() {
   if (!showScale) return;
 
   const hPx = Math.max(host.clientHeight, 1);
-  const dist = Math.max(0.05, camera.position.distanceTo(controls.target));
-  const worldHeightM = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  let worldHeightM;
+  if (isOrtho) {
+    worldHeightM = (orthoCamera.top - orthoCamera.bottom) / Math.max(orthoCamera.zoom, 1e-4);
+  } else {
+    const dist = Math.max(0.05, perspCamera.position.distanceTo(controls.target));
+    worldHeightM = 2 * dist * Math.tan(THREE.MathUtils.degToRad(perspCamera.fov * 0.5));
+  }
   const mmPerPx = (worldHeightM * 1000) / hPx;
 
   const targetMm = mmPerPx * 110;
@@ -1968,8 +2066,24 @@ function updateDynamicScaleBar() {
   const pxWidth = Math.max(48, Math.min(180, Math.round(chosenMm / Math.max(mmPerPx, 1e-6))));
 
   document.getElementById('cadScaleGraphic').style.width = `${pxWidth}px`;
-  document.getElementById('cadScaleLabel').textContent =
-    chosenMm >= 1000 ? `${(chosenMm / 1000).toFixed(chosenMm % 1000 === 0 ? 0 : 1)} m (${chosenMm.toLocaleString('en-IN')} mm)` : `${chosenMm} mm`;
+  document.getElementById('cadScaleLabel').textContent = displayUnit === 'm'
+    ? `${(chosenMm / 1000).toFixed(chosenMm < 1000 ? 2 : (chosenMm % 1000 === 0 ? 0 : 1))} m`
+    : `${chosenMm.toLocaleString('en-IN')} mm`;
+
+  const ratioEl = document.getElementById('cadScaleRatio');
+  if (ratioEl) {
+    if (isOrtho) {
+      // Standard 96 DPI CSS pixel = 25.4 / 96 = 0.2645833 mm
+      const denom = Math.max(1, Math.round(mmPerPx / 0.2645833));
+      ratioEl.textContent = `Scale 1:${denom.toLocaleString('en-IN')}`;
+    } else {
+      ratioEl.textContent = 'Persp (approx)';
+    }
+  }
+  const metaEl = document.getElementById('cadScaleMeta');
+  if (metaEl) {
+    metaEl.textContent = displayUnit === 'm' ? 'Grid: 0.5 m minor / 1 m major' : 'Grid: 500 mm minor / 1,000 mm major';
+  }
 }
 
 function buildTransformer(spec, reframeCamera = false) {
@@ -2692,15 +2806,20 @@ function buildTransformer(spec, reframeCamera = false) {
   const focusY = (bbox.min.y + bbox.max.y) * 0.5;
   modelBounds = { center: sphere.center.clone(), size, focusY, radius, scaleUnit: Math.max(tankH, tankW * 0.6), tankH };
 
-  build3DScaleRulers(groups.scaleRuler, bbox);
+  lastModelBbox = bbox.clone();
+  build3DScaleRulers(groups.scaleRuler, lastModelBbox);
 
-  const gridScale = Math.max(0.25, radius / 4.5);
-  grid.scale.set(gridScale, 1, gridScale);
-  shadowPlane.scale.set(gridScale, gridScale, 1);
+  const desiredHalfM = Math.max(4, Math.ceil(Math.max(size.x, size.z, radius) * 1.8));
+  rebuildMetricFloorGrid(desiredHalfM, isDarkTheme);
+  const shadowScale = Math.max(0.35, (metricGridHalfM * 2) / 36);
+  shadowPlane.scale.set(shadowScale, shadowScale, 1);
 
-  camera.near = Math.max(0.01, radius * 0.01);
-  camera.far = Math.max(120, radius * 30);
-  camera.updateProjectionMatrix();
+  perspCamera.near = Math.max(0.01, radius * 0.01);
+  perspCamera.far = Math.max(120, radius * 30);
+  perspCamera.updateProjectionMatrix();
+  orthoCamera.near = -Math.max(120, radius * 25);
+  orthoCamera.far = Math.max(150, radius * 30);
+  orthoCamera.updateProjectionMatrix();
   controls.minDistance = radius * 0.16;
   controls.maxDistance = radius * 6.5;
 
@@ -2995,13 +3114,15 @@ function commitDistanceMeasurement(p1, p2) {
   const dzMm = Math.abs(p2.z - p1.z) * 1000;
   const mid = new THREE.Vector3().lerpVectors(p1, p2, 0.5);
 
-  const distTxt = `${Math.round(distMm).toLocaleString('en-IN')} mm`;
-  const subTxt = `ΔX ${Math.round(dxMm)} · ΔY ${Math.round(dyMm)} · ΔZ ${Math.round(dzMm)}`;
+  const distTxt = formatLen(distMm);
+  const subTxt = displayUnit === 'm'
+    ? `ΔX ${(dxMm / 1000).toFixed(2)} · ΔY ${(dyMm / 1000).toFixed(2)} · ΔZ ${(dzMm / 1000).toFixed(2)} m`
+    : `ΔX ${Math.round(dxMm)} · ΔY ${Math.round(dyMm)} · ΔZ ${Math.round(dzMm)} mm`;
   grp.add(makeMeasureLabel(mid, `${distTxt}<span class="cad-measure-sub">${subTxt}</span>`));
 
   measureGroup.add(grp);
   measureItems.push(grp);
-  updateMeasureStatus(`Last Dist: <strong>${distTxt}</strong> (${subTxt} mm)`);
+  updateMeasureStatus(`Last Dist: <strong>${distTxt}</strong> (${subTxt})`);
 }
 
 function commitAngleMeasurement(pA, pB, pC) {
@@ -3018,7 +3139,7 @@ function commitAngleMeasurement(pA, pB, pC) {
   if (arc) {
     grp.add(arc.line);
     const degStr = `${arc.angleDeg.toFixed(1)}°`;
-    const subStr = `${Math.round(arc.len1Mm)} mm / ${Math.round(arc.len2Mm)} mm`;
+    const subStr = `${formatLen(arc.len1Mm)} / ${formatLen(arc.len2Mm)}`;
     grp.add(makeMeasureLabel(arc.labelPos, `${degStr}<span class="cad-measure-sub">${subStr}</span>`, 'angle-label'));
     updateMeasureStatus(`Last Angle: <strong>${degStr}</strong> (Arms: ${subStr})`);
   }
@@ -3046,7 +3167,7 @@ function updateMeasurePreview(hoverInfo) {
     measurePreviewGroup.add(pLine);
     const dMm = p1.distanceTo(hp) * 1000;
     const mid = new THREE.Vector3().lerpVectors(p1, hp, 0.5);
-    measurePreviewGroup.add(makeMeasureLabel(mid, `${Math.round(dMm).toLocaleString('en-IN')} mm`, 'preview'));
+    measurePreviewGroup.add(makeMeasureLabel(mid, formatLen(dMm), 'preview'));
   } else if (measureMode === 'angle' && measurePendingPts.length === 1) {
     const pA = measurePendingPts[0];
     const pLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([pA, hp]), measurePreviewMat);
@@ -3186,29 +3307,83 @@ function applyTheme(dark) {
   isDarkTheme = dark;
   document.body.classList.toggle('dark-theme', dark);
   document.getElementById('themeToggleBtn').textContent = dark ? '☀️ Light' : '🌙 Dark';
-  const prevScale = grid.scale.clone();
-  scene.remove(grid); grid.geometry.dispose(); grid.material.dispose();
-  grid = dark ? new THREE.GridHelper(28, 36, 0x3b4d68, 0x1e293b) : new THREE.GridHelper(28, 36, 0x94a3b8, 0xcbd5e1);
-  grid.scale.copy(prevScale); scene.add(grid);
+  rebuildMetricFloorGrid(metricGridHalfM, dark);
   cadEdgeMat.color.setHex(dark ? 0x090d16 : 0x1e293b); cadEdgeMat.opacity = dark ? 0.78 : 0.65;
   dimLineMat.color.setHex(dark ? 0x38bdf8 : 0x1d4ed8);
   scaleLineMat.color.setHex(dark ? 0x38bdf8 : 0x1d4ed8);
   shadowPlane.material.opacity = dark ? 0.38 : 0.22; scene.environmentIntensity = dark ? 0.72 : 0.88;
 }
 
+function updateOrthoFrustum() {
+  const w = Math.max(host.clientWidth, 1), h = Math.max(host.clientHeight, 1);
+  const aspect = w / h;
+  orthoCamera.left = -orthoFrustumHalfH * aspect;
+  orthoCamera.right = orthoFrustumHalfH * aspect;
+  orthoCamera.top = orthoFrustumHalfH;
+  orthoCamera.bottom = -orthoFrustumHalfH;
+  orthoCamera.updateProjectionMatrix();
+}
+
+function setProjectionMode(ortho, preserveFraming = true) {
+  const nextOrtho = Boolean(ortho);
+  if (nextOrtho === isOrtho && preserveFraming) return;
+
+  const prevCam = camera;
+  isOrtho = nextOrtho;
+
+  if (isOrtho) {
+    if (preserveFraming) {
+      const dist = Math.max(0.2, prevCam.position.distanceTo(controls.target));
+      orthoFrustumHalfH = Math.max(0.25, dist * Math.tan(THREE.MathUtils.degToRad(perspCamera.fov * 0.5)));
+      orthoCamera.position.copy(prevCam.position);
+      orthoCamera.up.copy(prevCam.up);
+      orthoCamera.zoom = 1;
+      updateOrthoFrustum();
+      orthoCamera.lookAt(controls.target);
+    }
+    camera = orthoCamera;
+  } else {
+    if (preserveFraming) {
+      const visibleHalfH = (orthoCamera.top - orthoCamera.bottom) / (2 * Math.max(orthoCamera.zoom, 1e-4));
+      const matchDist = Math.max(0.2, visibleHalfH / Math.tan(THREE.MathUtils.degToRad(perspCamera.fov * 0.5)));
+      const dir = new THREE.Vector3().subVectors(orthoCamera.position, controls.target);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      dir.normalize();
+      perspCamera.position.copy(controls.target).addScaledVector(dir, matchDist);
+      perspCamera.up.copy(orthoCamera.up);
+      perspCamera.lookAt(controls.target);
+      perspCamera.updateProjectionMatrix();
+    }
+    camera = perspCamera;
+  }
+
+  controls.object = camera;
+  controls.update();
+  const orthoBtn = document.getElementById('orthoToggleBtn');
+  if (orthoBtn) orthoBtn.classList.toggle('active', isOrtho);
+  updateDynamicScaleBar();
+}
+
 function setCameraView(preset) {
   const c = modelBounds.center, r = modelBounds.radius, fy = modelBounds.focusY ?? c.y;
-  const vFovRad = THREE.MathUtils.degToRad(camera.fov);
-  const aspect = Math.max(camera.aspect || 1, 0.5);
+  const vFovRad = THREE.MathUtils.degToRad(perspCamera.fov);
+  const w = Math.max(host.clientWidth, 1), h = Math.max(host.clientHeight, 1);
+  const aspect = Math.max(w / h, 0.5);
   const hFovRad = 2 * Math.atan(Math.tan(vFovRad * 0.5) * aspect);
   const fitDist = (r / Math.sin(Math.min(vFovRad, hFovRad) * 0.5)) * 0.94;
 
+  const isOrthoPreset = (preset === 'front' || preset === 'side' || preset === 'top');
+  setProjectionMode(isOrthoPreset, false);
+
   if (preset === 'front') {
     controls.target.set(0, fy, 0);
-    camera.position.set(0, fy + r * 0.08, fitDist * 0.98);
+    camera.position.set(0, fy, fitDist);
+  } else if (preset === 'side') {
+    controls.target.set(0, fy, 0);
+    camera.position.set(fitDist, fy, 0);
   } else if (preset === 'top') {
     controls.target.set(0, fy, 0);
-    camera.position.set(0, fy + fitDist * 1.04, r * 0.18);
+    camera.position.set(0, fy + fitDist, r * 0.002);
   } else if (preset === 'windings') {
     const wY = fy * 0.82;
     controls.target.set(0, wY, 0);
@@ -3218,21 +3393,32 @@ function setCameraView(preset) {
     camera.position.set(fitDist * 0.58, fy + fitDist * 0.28, fitDist * 0.76);
   }
 
-  // Shift transformer slightly LEFT and UP in the viewport
-  camera.lookAt(controls.target);
-  camera.updateMatrixWorld();
-  const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-  const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  if (isOrthoPreset) {
+    const padRadius = r * 1.18;
+    orthoFrustumHalfH = aspect < 1 ? padRadius / aspect : padRadius;
+    orthoCamera.zoom = 1;
+    updateOrthoFrustum();
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld();
+  } else {
+    // Shift transformer slightly LEFT and UP in the perspective viewport
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld();
+    const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
 
-  const shiftLeft = r * 0.16;
-  const shiftUp   = r * 0.14;
-  const pan = new THREE.Vector3()
-    .addScaledVector(camRight, shiftLeft)
-    .addScaledVector(camUp, -shiftUp);
+    const shiftLeft = r * 0.16;
+    const shiftUp   = r * 0.14;
+    const pan = new THREE.Vector3()
+      .addScaledVector(camRight, shiftLeft)
+      .addScaledVector(camUp, -shiftUp);
 
-  controls.target.add(pan);
-  camera.position.add(pan);
+    controls.target.add(pan);
+    camera.position.add(pan);
+  }
+
   controls.update();
+  updateDynamicScaleBar();
 }
 
 function updateHud(spec) {
@@ -3423,10 +3609,22 @@ document.getElementById('exportTankCsvBtn').addEventListener('click', exportTank
 document.getElementById('exportDxfBtn').addEventListener('click', exportAutoCadDxf);
 
 // Global CAD Overlays & Theme
+document.getElementById('orthoToggleBtn').addEventListener('click', () => {
+  setProjectionMode(!isOrtho, true);
+});
 document.getElementById('scaleToggleBtn').addEventListener('click', (e) => {
   showScale = !showScale;
   e.currentTarget.classList.toggle('active', showScale);
   applyAssemblyAndTransforms();
+  updateDynamicScaleBar();
+});
+document.getElementById('unitToggleBtn').addEventListener('click', (e) => {
+  displayUnit = (displayUnit === 'mm') ? 'm' : 'mm';
+  e.currentTarget.textContent = displayUnit;
+  e.currentTarget.classList.toggle('active', displayUnit === 'm');
+  if (groups.scaleRuler && lastModelBbox) {
+    build3DScaleRulers(groups.scaleRuler, lastModelBbox);
+  }
   updateDynamicScaleBar();
 });
 document.getElementById('measureToggleBtn').addEventListener('click', () => {
@@ -3540,9 +3738,11 @@ document.getElementById('snapshotBtn').addEventListener('click', () => {
 // Resize & Parent Bridge
 function resizeRenderer() {
   const w = Math.max(host.clientWidth, 1), h = Math.max(host.clientHeight, 1);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  perspCamera.aspect = w / h; perspCamera.updateProjectionMatrix();
+  updateOrthoFrustum();
   renderer.setSize(w, h, false); labelRenderer.setSize(w, h);
   document.querySelectorAll('.bay-drawer.open').forEach(clampDrawerToViewport);
+  updateDynamicScaleBar();
 }
 window.addEventListener('resize', resizeRenderer);
 new ResizeObserver(resizeRenderer).observe(host);
