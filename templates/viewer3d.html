@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.9)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.10)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -347,13 +347,6 @@
       border-color: #0284c7; background: rgba(15, 23, 42, 0.92); color: #38bdf8;
       font-size: 10px; padding: 2px 7px;
     }
-    .cad-cabinet-badge {
-      background: rgba(15, 23, 42, 0.90); color: #f8fafc;
-      border: 1px solid #38bdf8; border-radius: 4px;
-      padding: 2px 6px; font-size: 9.5px; font-weight: 800;
-      white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
-    }
-    .cad-cabinet-badge.oltc { border-color: #f59e0b; color: #fde68a; }
 
     /* Interactive Hover Component Tooltip */
     .part-hover-tooltip {
@@ -413,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.9</p>
+        <p>Parametric Transformer Visualizer · v4.9.10</p>
       </div>
     </div>
 
@@ -956,7 +949,6 @@ let cadEdgeLines = [];
 let corePacketMeshes = [];
 let windingSelectableMeshes = [];
 let clearanceZoneMeshes = [];
-let cabinetBadgeObjects = [];
 let activeSceneMats = null;
 let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0, tankH: 2.0 };
 
@@ -1978,15 +1970,6 @@ function buildControlCabinet(parent, cfg, mats) {
     shaft.position.set(-sideSign * depthX * 0.18, heightY * 0.5 + pipeH * 0.5, 0);
   }
 
-  // Callout badge attached to cabinet so it tracks Explode automatically
-  const div = document.createElement('div');
-  div.className = isOltc ? 'cad-cabinet-badge oltc' : 'cad-cabinet-badge';
-  div.textContent = labelText;
-  const badge = new CSS2DObject(div);
-  badge.position.set(sideSign * (depthX * 0.65), heightY * 0.5 + hoodH + Math.max(0.08, heightY * 0.16), 0);
-  cab.add(badge);
-  cabinetBadgeObjects.push(badge);
-
   parent.add(cab);
   return cab;
 }
@@ -2588,7 +2571,7 @@ function toggleCogOverlay(forceState) {
 function buildTransformer(spec, reframeCamera = false) {
   clearAllMeasurements();
   disposeGroup(rootGroup);
-  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = []; cabinetBadgeObjects = [];
+  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = [];
 
   const mats = makeMaterials(spec.conductor);
   activeSceneMats = mats;
@@ -3458,11 +3441,6 @@ function applyAssemblyAndTransforms() {
   groups.marshallingBox.visible = cabVis;
   groups.oltcCabinet.visible = cabVis;
   groups.cover.visible = showFinal && tankVis;
-
-  const showCabBadges = cabVis && (showLeadLabels || activeBayName === 'tank');
-  for (const b of cabinetBadgeObjects) {
-    if (b && b.element) b.element.style.display = showCabBadges ? 'block' : 'none';
-  }
 
   const radVis = showFinal && document.getElementById('vis_radiators').checked;
   groups.radiatorsLeft.visible = radVis;
