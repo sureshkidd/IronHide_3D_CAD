@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.10)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.11)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.10</p>
+        <p>Parametric Transformer Visualizer · v4.9.11</p>
       </div>
     </div>
 
@@ -543,7 +543,7 @@
     <div class="cog-bar" id="cogBar" aria-label="Dual Center of Gravity and Rigging Data">
       <span class="ctrl-label">CoG</span>
       <button type="button" class="tbtn" data-cog-state="active" title="Untanking Lift: Core + Windings + Clamps">Active Lift</button>
-      <button type="button" class="tbtn" data-cog-state="shipping" title="Transport Weight: Oil-Drained / N2 Filled">Shipping (Dry)</button>
+      <button type="button" class="tbtn" data-cog-state="shipping" title="Stripped Transport Weight (N2-Filled): Tank + Active Part + Control Boxes (Oil, Radiators, Conservator & Bushings detached)">Shipping (Dry)</button>
       <button type="button" class="tbtn active" data-cog-state="gross" title="Total Gross Weight: Oil-Filled Assembled Unit">Total Gross</button>
       <button type="button" class="tbtn active" id="riggingToggleBtn" title="Toggle 4-point crane slings, lifting lugs, jacking pads & untanking height">🏗️ Rigging</button>
       <span class="cog-readout" id="cogReadoutText">Gross: —</span>
@@ -2305,16 +2305,21 @@ function computeCogAndRiggingPlan(spec, g) {
     { name: 'Leads & Jumpers', m: leadKg, x: 0, y: g.topYokeY + g.yokeH * 0.15, z: g.isHighCurrentLv ? g.tankD * 0.14 : 0 },
   ];
 
-  const shippingExtraComps = [
+  // Fixed tank-mounted components shipped on the main trailer (N2-filled stripped dispatch)
+  const tankFixedComps = [
     { name: 'Tank Body & Skid', m: tankSteelKg * 0.82, x: 0, y: g.tankBaseY + g.tankH * 0.45, z: 0 },
     { name: 'Top Cover Flange', m: tankSteelKg * 0.18, x: 0, y: g.coverY + g.coverT * 0.5, z: 0 },
+    { name: 'Marshalling Box (+X)', m: mBoxKg, x: g.tankW * 0.5 + g.boxD * 0.45, y: g.tankBaseY + g.tankH * 0.36, z: g.tankD * 0.34 },
+    { name: 'OLTC Box (-X)', m: oltcKg, x: -(g.tankW * 0.5 + g.boxD * 0.5), y: g.tankBaseY + g.tankH * 0.46, z: g.tankD * 0.32 },
+    { name: 'Fittings & Rollers', m: restAccKg, x: 0, y: g.tankBaseY + g.tankH * 0.22, z: 0 },
+  ];
+
+  // Detachable external assemblies shipped separately on stripped-down transport
+  const detachableComps = [
     { name: 'Radiators (L+R)', m: radKg, x: 0, y: g.tankBaseY + g.tankH * 0.50, z: -g.tankD * 0.12 },
     { name: 'Conservator (-X)', m: consKg, x: g.consX * 0.92, y: g.consY, z: g.consZ },
     { name: 'HV Bushings', m: hvBushKg, x: g.hvShiftX, y: g.bushTopY + g.hvHeight * 0.42, z: g.hvZ },
     { name: 'LV Terminals', m: lvBushKg, x: 0, y: g.isHighCurrentLv ? g.ductY : (g.bushTopY + g.coreW * 0.35), z: g.isHighCurrentLv ? g.ductZ : g.lvZ },
-    { name: 'Marshalling Box (+X)', m: mBoxKg, x: g.tankW * 0.5 + g.boxD * 0.45, y: g.tankBaseY + g.tankH * 0.36, z: g.tankD * 0.34 },
-    { name: 'OLTC Box (-X)', m: oltcKg, x: -(g.tankW * 0.5 + g.boxD * 0.5), y: g.tankBaseY + g.tankH * 0.46, z: g.tankD * 0.32 },
-    { name: 'Fittings & Rollers', m: restAccKg, x: 0, y: g.tankBaseY + g.tankH * 0.22, z: 0 },
   ];
 
   const oilComp = [{ name: 'Insulating Oil', m: oilKg, x: 0, y: g.tankBaseY + g.tankH * 0.50, z: 0 }];
@@ -2343,8 +2348,8 @@ function computeCogAndRiggingPlan(spec, g) {
   };
 
   const active = centroidOf(activeComps, 'Active-Part Lift (Untanking)', 'Active Lift');
-  const shipping = centroidOf([...activeComps, ...shippingExtraComps], 'Shipping Weight (Oil-Drained)', 'Shipping (Dry)');
-  const gross = centroidOf([...activeComps, ...shippingExtraComps, ...oilComp], 'Total Gross Weight (Oil-Filled)', 'Total Gross');
+  const shipping = centroidOf([...activeComps, ...tankFixedComps], 'Shipping Weight (Stripped Dry / N2)', 'Shipping (Dry)');
+  const gross = centroidOf([...activeComps, ...tankFixedComps, ...detachableComps, ...oilComp], 'Total Gross Weight (Oil-Filled)', 'Total Gross');
 
   // 4 Tank Lifting Lugs & 4 Jacking Pads
   const ribD = Math.max(0.024, g.coreW * 0.09);
@@ -2463,7 +2468,8 @@ function rebuildCogVisuals() {
   if (showRiggingOverlay) {
     const anchorPts = (cogState === 'active') ? plan.activeLiftPts : plan.liftingLugs;
     const maxHoriz = Math.max(...anchorPts.map(p => Math.hypot(p.x - pos.x, p.z - pos.z)), 0.35);
-    const minHookClearY = Math.max(plan.bushMaxY + 0.35, anchorPts[0].y + maxHoriz * Math.tan(THREE.MathUtils.degToRad(63)));
+    const clearTopY = (cogState === 'shipping') ? (plan.coverY + 0.35) : (plan.bushMaxY + 0.35);
+    const minHookClearY = Math.max(clearTopY, anchorPts[0].y + maxHoriz * Math.tan(THREE.MathUtils.degToRad(63)));
     const hookPt = new THREE.Vector3(pos.x, minHookClearY, pos.z);
 
     // Compute exact sling angles from horizontal for each sling
