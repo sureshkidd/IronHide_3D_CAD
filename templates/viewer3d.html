@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.7)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.8)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -347,6 +347,13 @@
       border-color: #0284c7; background: rgba(15, 23, 42, 0.92); color: #38bdf8;
       font-size: 10px; padding: 2px 7px;
     }
+    .cad-cabinet-badge {
+      background: rgba(15, 23, 42, 0.90); color: #f8fafc;
+      border: 1px solid #38bdf8; border-radius: 4px;
+      padding: 2px 6px; font-size: 9.5px; font-weight: 800;
+      white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+    }
+    .cad-cabinet-badge.oltc { border-color: #f59e0b; color: #fde68a; }
   </style>
 
   <script type="importmap">
@@ -376,7 +383,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.7</p>
+        <p>Parametric Transformer Visualizer · v4.9.8</p>
       </div>
     </div>
 
@@ -915,6 +922,7 @@ let cadEdgeLines = [];
 let corePacketMeshes = [];
 let windingSelectableMeshes = [];
 let clearanceZoneMeshes = [];
+let cabinetBadgeObjects = [];
 let activeSceneMats = null;
 let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0, tankH: 2.0 };
 
@@ -1502,13 +1510,18 @@ function computeTankAndClearancePlan(spec, geom) {
   const conservatorMassKg = Math.round(consAreaMm2 * consThk * MS_STEEL_DENSITY_KG_PER_MM3 * 1.25);
 
   // Bushings, core clamps, tie-rods, internal busbars, marshalling/OLTC boxes & rollers
+  // Single source of truth shared with computeCogAndRiggingPlan() so Bay 3, HUD & CoG always match exactly
   const hvBushEachKg = hvKv >= 220 ? 280 : (hvKv >= 110 ? 110 : (hvKv >= 60 ? 45 : (hvKv >= 22 ? 14 : 6)));
   const hvBushKg = (3 + (geom.hasHvNeutral ? 1 : 0)) * hvBushEachKg;
   const lvBushKg = geom.isHighCurrentLv
     ? (geom.isDualLv ? 160 : 95)
     : ((geom.isDualLv ? 6 : (3 + (geom.hasLvNeutral ? 1 : 0))) * (lvKv <= 1.1 ? 4 : 18));
-  const boxRollerKg = rating >= 2500 ? 180 : 45;
-  const accessoriesMassKg = Math.round(coreMassKg * 0.08 + condMassKg * 0.03 + hvBushKg + lvBushKg + boxRollerKg);
+  const mBoxKg = rating >= 2500 ? 65 : 35;
+  const oltcKg = rating >= 2500 ? 145 : 0;
+  const rollersFittingsKg = rating >= 2500 ? 25 : 10;
+  const clampKg = Math.round(coreMassKg * 0.08 + condMassKg * 0.03);
+  const accessoriesMassKg = clampKg + hvBushKg + lvBushKg + mBoxKg + oltcKg + rollersFittingsKg;
+  const accessoryBreakdown = { clampKg, hvBushKg, lvBushKg, mBoxKg, oltcKg, rollersFittingsKg };
 
   const totalGrossWeightKg = activePartMassKg + totalTankSteelKg + oilMassKg + radiatorMassKg + conservatorMassKg + accessoriesMassKg;
 
@@ -1574,7 +1587,7 @@ function computeTankAndClearancePlan(spec, geom) {
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating,
     tankW, tankD, tankH, coverW, coverD, plateThk, railGaugeMm, wheelDiaMm,
     totalTankSteelKg, netOilLitres, oilMassKg,
-    activePartMassKg, radiatorMassKg, conservatorMassKg, accessoriesMassKg, totalGrossWeightKg,
+    activePartMassKg, radiatorMassKg, conservatorMassKg, accessoriesMassKg, accessoryBreakdown, totalGrossWeightKg,
     passCount: checks.filter(c => c.status === 'PASS').length,
     clashCount: checks.filter(c => c.status === 'CLASH').length,
     totalChecks: checks.length, checks, plates,
@@ -1843,6 +1856,95 @@ function buildBushing(height, radius, sheds, opts, mats) {
   }
   return g;
 }
+function buildControlCabinet(parent, cfg, mats) {
+  const { depthX, heightY, widthZ, posX, posY, posZ, sideSign, isOltc, labelText } = cfg;
+  const cab = new THREE.Group();
+  cab.position.set(posX, posY, posZ);
+
+  // Main enclosure body
+  addCadMesh(cab, new THREE.BoxGeometry(depthX, heightY, widthZ), mats.tankSolid);
+
+  // Slanted rain hood overhang on top
+  const hoodH = Math.max(0.012, heightY * 0.04);
+  const hood = addCadMesh(cab, new THREE.BoxGeometry(depthX * 1.12, hoodH, widthZ * 1.06), mats.coreClamp);
+  hood.position.set(sideSign * depthX * 0.04, heightY * 0.5 + hoodH * 0.45, 0);
+  hood.rotation.z = -sideSign * 0.06;
+
+  // Rear mounting brackets (top & bottom) connecting to tank wall
+  const brkW = Math.max(0.018, depthX * 0.24);
+  for (const yOff of [-heightY * 0.36, heightY * 0.36]) {
+    const brk = addCadMesh(cab, new THREE.BoxGeometry(brkW, heightY * 0.08, widthZ * 0.82), mats.coreClamp);
+    brk.position.set(-sideSign * (depthX * 0.5 + brkW * 0.35), yOff, 0);
+  }
+
+  // Front hinged door panel & dark gasket seam facing outward (+/-X)
+  const seamT = Math.max(0.005, depthX * 0.03);
+  const doorT = Math.max(0.008, depthX * 0.055);
+  const faceX = sideSign * (depthX * 0.5);
+
+  const seam = addCadMesh(cab, new THREE.BoxGeometry(seamT, heightY * 0.90, widthZ * 0.90), mats.fanDark, { edges: false });
+  seam.position.set(faceX + sideSign * seamT * 0.5, 0, 0);
+
+  const door = addCadMesh(cab, new THREE.BoxGeometry(doorT, heightY * 0.86, widthZ * 0.86), mats.tankSolid);
+  door.position.set(faceX + sideSign * (seamT + doorT * 0.5), 0, 0);
+
+  const doorOutX = faceX + sideSign * (seamT + doorT);
+
+  // Two hinge knuckles on rear vertical edge (-Z)
+  const hingeR = Math.max(0.006, depthX * 0.032);
+  for (const yOff of [-heightY * 0.28, heightY * 0.28]) {
+    const h = addCadMesh(cab, new THREE.CylinderGeometry(hingeR, hingeR, heightY * 0.09, 10), mats.metalTrim, { edges: false });
+    h.position.set(doorOutX, yOff, -widthZ * 0.42);
+  }
+
+  // Chrome T-handle latch on front vertical edge (+Z)
+  const latchW = Math.max(0.012, depthX * 0.07);
+  const latchBase = addCadMesh(cab, new THREE.BoxGeometry(latchW, heightY * 0.10, widthZ * 0.06), mats.metalTrim, { edges: false });
+  latchBase.position.set(doorOutX + sideSign * latchW * 0.4, 0, widthZ * 0.34);
+  const latchBar = addCadMesh(cab, new THREE.BoxGeometry(latchW * 0.8, heightY * 0.14, widthZ * 0.035), mats.coreClamp, { edges: false });
+  latchBar.position.set(doorOutX + sideSign * latchW * 0.95, 0, widthZ * 0.34);
+
+  // Viewing window with dark backing & analog WTI/OTI or Tap-Position Indicator (TPI) dials
+  const winH = heightY * (isOltc ? 0.22 : 0.28);
+  const winW = widthZ * 0.56;
+  const winY = heightY * 0.20;
+  const winFrame = addCadMesh(cab, new THREE.BoxGeometry(doorT * 0.9, winH * 1.12, winW * 1.08), mats.fanDark, { edges: false });
+  winFrame.position.set(doorOutX + sideSign * doorT * 0.35, winY, -widthZ * 0.04);
+
+  const winGlass = new THREE.Mesh(new THREE.BoxGeometry(doorT * 0.45, winH, winW), mats.sightGlass);
+  winGlass.position.set(doorOutX + sideSign * doorT * 0.85, winY, -widthZ * 0.04);
+  cab.add(winGlass);
+
+  const dialR = Math.min(winH * 0.32, winW * 0.19);
+  const dialOffsets = isOltc ? [0] : [-winW * 0.24, winW * 0.24];
+  for (const dz of dialOffsets) {
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(dialR, dialR, doorT * 0.3, 16), mats.metalTrim);
+    dial.rotation.z = Math.PI / 2;
+    dial.position.set(doorOutX + sideSign * doorT * 0.65, winY, -widthZ * 0.04 + dz);
+    cab.add(dial);
+  }
+
+  // OLTC drive shaft conduit pipe rising from cabinet top toward tank cover
+  if (isOltc) {
+    const pipeR = Math.max(0.012, depthX * 0.075);
+    const pipeH = heightY * 0.42;
+    const shaft = addCadMesh(cab, new THREE.CylinderGeometry(pipeR, pipeR, pipeH, 12), mats.radSteel, { threshold: 35 });
+    shaft.position.set(-sideSign * depthX * 0.18, heightY * 0.5 + pipeH * 0.5, 0);
+  }
+
+  // Callout badge attached to cabinet so it tracks Explode automatically
+  const div = document.createElement('div');
+  div.className = isOltc ? 'cad-cabinet-badge oltc' : 'cad-cabinet-badge';
+  div.textContent = labelText;
+  const badge = new CSS2DObject(div);
+  badge.position.set(sideSign * (depthX * 0.65), heightY * 0.5 + hoodH + Math.max(0.08, heightY * 0.16), 0);
+  cab.add(badge);
+  cabinetBadgeObjects.push(badge);
+
+  parent.add(cab);
+  return cab;
+}
+
 function buildLvBusDuctBank(boxW, boxH, boxD, labels, phaseColors, mats, labelParent, worldOrigin, tiltX) {
   const bank = new THREE.Group();
   addCadMesh(bank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid).position.set(0, 0, boxD * 0.5);
@@ -2161,19 +2263,12 @@ function computeCogAndRiggingPlan(spec, g) {
   const consKg = currentTankPlan?.conservatorMassKg || 0;
   const accKg = currentTankPlan?.accessoriesMassKg || 0;
 
-  const hvKv = Math.max(3.3, (Number(spec.hvVolt) || 11000) / 1000);
-  const lvKv = Math.max(0.24, (Number(spec.lvVolt) || 433) / 1000);
-  const rating = Math.max(25, Number(spec.rating) || 1000);
-
-  const hvBushEachKg = hvKv >= 220 ? 280 : (hvKv >= 110 ? 110 : (hvKv >= 60 ? 45 : (hvKv >= 22 ? 14 : 6)));
-  const hvBushKg = (3 + (g.hasHvNeutral ? 1 : 0)) * hvBushEachKg;
-  const lvBushKg = g.isHighCurrentLv
-    ? (g.isDualLv ? 160 : 95)
-    : ((g.isDualLv ? 6 : (3 + (g.hasLvNeutral ? 1 : 0))) * (lvKv <= 1.1 ? 4 : 18));
-  const mBoxKg = rating >= 2500 ? 65 : 35;
-  const oltcKg = rating >= 2500 ? 145 : 0;
-  const clampKg = Math.round(coreKg * 0.08 + condKg * 0.03);
-  const restAccKg = Math.max(0, accKg - hvBushKg - lvBushKg - mBoxKg - oltcKg - clampKg);
+  const ab = currentTankPlan?.accessoryBreakdown || {
+    clampKg: Math.round(coreKg * 0.08 + condKg * 0.03),
+    hvBushKg: 0, lvBushKg: 0, mBoxKg: 35, oltcKg: 0, rollersFittingsKg: 10,
+  };
+  const { clampKg, hvBushKg, lvBushKg, mBoxKg, oltcKg } = ab;
+  const restAccKg = ab.rollersFittingsKg;
 
   const activeComps = [
     { name: 'Core & Clamps', m: coreKg + clampKg, x: 0, y: g.limbCenterY, z: 0 },
@@ -2447,7 +2542,7 @@ function toggleCogOverlay(forceState) {
 function buildTransformer(spec, reframeCamera = false) {
   clearAllMeasurements();
   disposeGroup(rootGroup);
-  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = [];
+  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = []; cabinetBadgeObjects = [];
 
   const mats = makeMaterials(spec.conductor);
   activeSceneMats = mats;
@@ -2504,8 +2599,10 @@ function buildTransformer(spec, reframeCamera = false) {
   groups = {
     core: new THREE.Group(), lv: new THREE.Group(), hv: new THREE.Group(),
     risers: new THREE.Group(), jumpers: new THREE.Group(),
-    tank: new THREE.Group(), cover: new THREE.Group(), radiatorsLeft: new THREE.Group(),
-    radiatorsRight: new THREE.Group(), bushings: new THREE.Group(), coreDims: new THREE.Group(),
+    tank: new THREE.Group(), cover: new THREE.Group(),
+    marshallingBox: new THREE.Group(), oltcCabinet: new THREE.Group(),
+    radiatorsLeft: new THREE.Group(), radiatorsRight: new THREE.Group(),
+    bushings: new THREE.Group(), coreDims: new THREE.Group(),
     windingDims: new THREE.Group(), leadLabels: new THREE.Group(), cogMarker: new THREE.Group(),
     clearanceZones: new THREE.Group(), scaleRuler: new THREE.Group(),
   };
@@ -2851,11 +2948,19 @@ function buildTransformer(spec, reframeCamera = false) {
     handwheel.position.set(tankW * 0.42, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.16);
     groups.tank.add(handwheel);
 
-    const mBox = addCadMesh(groups.tank, new THREE.BoxGeometry(boxW, boxH, boxD), mats.tankSolid);
-    mBox.position.set(tankW * 0.5 + boxD * 0.45, tankBaseY + tankH * 0.36, tankD * 0.34);
+    buildControlCabinet(groups.marshallingBox, {
+      depthX: boxD, heightY: boxH, widthZ: boxW,
+      posX: tankW * 0.5 + boxD * 0.5, posY: tankBaseY + tankH * 0.36, posZ: tankD * 0.34,
+      sideSign: 1, isOltc: false,
+      labelText: 'Marshalling Box (WTI/OTI)',
+    }, mats);
     if (rating >= 2500) {
-      const oltc = addCadMesh(groups.tank, new THREE.BoxGeometry(boxD * 1.15, tankH * 0.54, tankD * 0.26), mats.tankSolid);
-      oltc.position.set(-tankW * 0.5 - boxD * 0.5, tankBaseY + tankH * 0.46, tankD * 0.32);
+      buildControlCabinet(groups.oltcCabinet, {
+        depthX: boxD * 1.15, heightY: tankH * 0.54, widthZ: tankD * 0.26,
+        posX: -(tankW * 0.5 + boxD * 0.575), posY: tankBaseY + tankH * 0.46, posZ: tankD * 0.32,
+        sideSign: -1, isOltc: true,
+        labelText: 'OLTC Drive Cabinet',
+      }, mats);
     }
   }
 
@@ -3242,14 +3347,24 @@ function applyAssemblyAndTransforms() {
   groups.cogMarker.position.set(0, cogState === 'active' ? activeCraneLift : 0, 0);
 
   groups.tank.position.set(0, 0, -e * s * 0.35);
+  groups.marshallingBox.position.set(e * s * 0.38, 0, -e * s * 0.35);
+  groups.oltcCabinet.position.set(-e * s * 0.38, 0, -e * s * 0.35);
   groups.cover.position.set(0, finalDrop + e * s * 0.55, 0);
   groups.bushings.position.set(0, finalDrop * 1.2 + e * s * 0.75, 0);
   groups.radiatorsLeft.position.set(-radSlide - e * s * 0.55, 0, 0);
   groups.radiatorsRight.position.set(radSlide + e * s * 0.55, 0, 0);
 
   const tankVis = showTank && document.getElementById('vis_tank').checked && tankMode !== 'hidden';
+  const cabVis = showFinal && tankVis && tankMode !== 'xray';
   groups.tank.visible = tankVis;
+  groups.marshallingBox.visible = cabVis;
+  groups.oltcCabinet.visible = cabVis;
   groups.cover.visible = showFinal && tankVis;
+
+  const showCabBadges = cabVis && (showLeadLabels || e > 0.05 || activeBayName === 'tank');
+  for (const b of cabinetBadgeObjects) {
+    if (b && b.element) b.element.style.display = showCabBadges ? 'block' : 'none';
+  }
 
   const radVis = showFinal && document.getElementById('vis_radiators').checked;
   groups.radiatorsLeft.visible = radVis;
