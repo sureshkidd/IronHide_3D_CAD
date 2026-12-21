@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.15)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.16)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.15</p>
+        <p>Parametric Transformer Visualizer · v4.9.16</p>
       </div>
     </div>
 
@@ -3500,14 +3500,17 @@ function buildTransformer(spec, reframeCamera = false) {
   isoValve.position.set(isoX, isoY, consZ);
   tagPart(isoValve, 'Conservator Shutoff Valve', 'Inline Buchholz / conservator isolation butterfly valve', 'Controls');
 
-  // Silica Gel Dehydrating Breather(s) routed to Operator Eye Level (~1,450 mm from floor, clear of OLTC & radiators)
+  // Silica Gel Dehydrating Breather(s) routed to Operator Eye Level (~1,450 mm from floor, clear of OLTC cabinet door swing & radiators)
   const bPipeR = Math.max(0.010, coreW * 0.024);
-  const breatherX = -(tankW * 0.5 + wallT * 2.6);
-  const breatherZ = tankD * 0.485;
   const eyeY = Math.min(coverY - tankH * 0.28, Math.max(tankBaseY + 0.32, 1.45));
   const bTopY = consY - consR * 0.92;
   const bCylR = Math.max(0.036, Math.min(0.072, consR * 0.145));
   const bCylH = Math.max(0.16, Math.min(0.32, consR * 0.62));
+  const hasOltcUnit = rating >= 2500;
+  // On units with an OLTC cabinet (>= 2,500 kVA), offset breathers forward past the front-left corner so the -X hinged door swings completely clear
+  const breatherX = -(tankW * 0.5 + wallT * 2.6);
+  const breatherZ = hasOltcUnit ? (tankD * 0.5 + Math.max(0.065, bCylR * 1.45)) : (tankD * 0.46);
+  const oltcBreatherX = breatherX - bCylR * 2.6;
 
   const buildBreatherRun = (cfg) => {
     const { bx, bz, exitZ, cylR, cylH, label, detail } = cfg;
@@ -3529,11 +3532,17 @@ function buildTransformer(spec, reframeCamera = false) {
     bpDrop.position.set(bx, dropBotY + dropH * 0.5, bz);
     tagPart(bpDrop, `${label} Downcomer Pipe`, `Routed to operator eye level (${Math.round(eyeY * 1000)} mm)`, 'Cooling');
 
-    // Dual wall-mount pipe clamp brackets along downcomer
+    // Dual corner-anchored pipe clamp brackets along downcomer (L-bracket back to tank corner when bz > tankD/2)
+    const tankCornerZ = tankD * 0.5;
     for (const clampY of [eyeY + cylH * 0.58, Math.min(coverY - tankH * 0.08, eyeY + dropH * 0.55)]) {
-      const cSpan = Math.abs(bx - (-tankW * 0.5));
-      const bClamp = addCadMesh(groups.bushings, new THREE.BoxGeometry(cSpan, bPipeR * 2.6, bPipeR * 2.6), mats.coreClamp, { edges: false });
-      bClamp.position.set(-tankW * 0.5 - cSpan * 0.5, clampY, bz);
+      const cSpanX = Math.abs(bx - (-tankW * 0.5));
+      const bClampX = addCadMesh(groups.bushings, new THREE.BoxGeometry(cSpanX, bPipeR * 2.6, bPipeR * 2.6), mats.coreClamp, { edges: false });
+      bClampX.position.set(-tankW * 0.5 - cSpanX * 0.5, clampY, bz);
+      if (bz > tankCornerZ + 0.004) {
+        const cSpanZ = bz - tankCornerZ;
+        const bClampZ = addCadMesh(groups.bushings, new THREE.BoxGeometry(bPipeR * 2.6, bPipeR * 2.6, cSpanZ), mats.coreClamp, { edges: false });
+        bClampZ.position.set(-tankW * 0.5, clampY, tankCornerZ + cSpanZ * 0.5);
+      }
     }
 
     const grp = new THREE.Group();
@@ -3556,12 +3565,12 @@ function buildTransformer(spec, reframeCamera = false) {
   });
 
   // Dedicated OLTC Conservator Silica Gel Breather (for partitioned OLTC compartment on >= 2,500 kVA units)
-  if (rating >= 2500) {
+  if (hasOltcUnit) {
     buildBreatherRun({
-      bx: breatherX - bCylR * 2.7, bz: breatherZ, exitZ: consZ + consL * 0.38,
+      bx: oltcBreatherX, bz: breatherZ, exitZ: consZ + consL * 0.38,
       cylR: bCylR * 0.78, cylH: bCylH * 0.82,
       label: 'OLTC Silica Gel Breather',
-      detail: `Dedicated OLTC conservator compartment · Eye-level (${Math.round(eyeY * 1000)} mm) · IS 2026`,
+      detail: `Dedicated OLTC conservator compartment · Eye-level (${Math.round(eyeY * 1000)} mm), clear of OLTC door · IS 2026`,
     });
   }
 
