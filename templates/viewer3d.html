@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.11)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.12)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.11</p>
+        <p>Parametric Transformer Visualizer · v4.9.12</p>
       </div>
     </div>
 
@@ -2351,11 +2351,11 @@ function computeCogAndRiggingPlan(spec, g) {
   const shipping = centroidOf([...activeComps, ...tankFixedComps], 'Shipping Weight (Stripped Dry / N2)', 'Shipping (Dry)');
   const gross = centroidOf([...activeComps, ...tankFixedComps, ...detachableComps, ...oilComp], 'Total Gross Weight (Oil-Filled)', 'Total Gross');
 
-  // 4 Tank Lifting Lugs & 4 Jacking Pads
+  // 4 Tank Lifting Lugs & 4 Jacking Pads (Front/Rear walls ±Z near corners, clear of OLTC, Marshalling Box & Radiators)
   const ribD = Math.max(0.024, g.coreW * 0.09);
-  const lugX = g.tankW * 0.5 + ribD * 0.55;
-  const lugY = g.tankBaseY + g.tankH * 0.86;
-  const lugZ = g.tankD * 0.34;
+  const lugX = g.tankW * 0.465;
+  const lugY = g.tankBaseY + g.tankH * 0.84;
+  const lugZ = g.tankD * 0.5 + ribD * 1.15;
   const liftingLugs = [
     new THREE.Vector3(-lugX, lugY,  lugZ),
     new THREE.Vector3( lugX, lugY,  lugZ),
@@ -2363,9 +2363,9 @@ function computeCogAndRiggingPlan(spec, g) {
     new THREE.Vector3(-lugX, lugY, -lugZ),
   ];
 
-  const jackX = g.tankW * 0.5 + ribD * 0.60;
+  const jackX = g.tankW * 0.465;
   const jackY = g.tankBaseY + g.coreW * 0.18;
-  const jackZ = g.tankD * 0.34;
+  const jackZ = g.tankD * 0.5 + ribD * 1.20;
   const jackingPads = [
     new THREE.Vector3(-jackX, jackY,  jackZ),
     new THREE.Vector3( jackX, jackY,  jackZ),
@@ -2990,20 +2990,20 @@ function buildTransformer(spec, reframeCamera = false) {
       tagPart(fRib, 'Front Corner Stiffener Rib', `Height ${Math.round(ribH * 1000)} mm`, 'Tank & Structure');
       for (const zSign of [-1, 1]) {
         const corner = `${zSign > 0 ? 'Front' : 'Rear'}-${xSign < 0 ? 'Left' : 'Right'}`;
-        const lug = addCadMesh(groups.tank, new THREE.BoxGeometry(ribD * 1.4, coreW * 0.24, coreW * 0.18), mats.tankSolid);
-        lug.position.set(xSign * (tankW * 0.5 + ribD * 0.55), tankBaseY + tankH * 0.86, zSign * tankD * 0.34);
-        tagPart(lug, `Lifting Lug (${corner})`, '4-point overhead crane lift bollard', 'Tank & Structure');
-        const jack = addCadMesh(groups.tank, new THREE.BoxGeometry(ribD * 1.5, coreW * 0.18, coreW * 0.22), mats.tankSolid);
-        jack.position.set(xSign * (tankW * 0.5 + ribD * 0.6), tankBaseY + coreW * 0.18, zSign * tankD * 0.34);
-        tagPart(jack, `Jacking Pad (${corner})`, '4-point hydraulic jacking lug', 'Tank & Structure');
+        const lug = addCadMesh(groups.tank, new THREE.BoxGeometry(coreW * 0.18, coreW * 0.24, ribD * 1.5), mats.tankSolid);
+        lug.position.set(xSign * (tankW * 0.465), tankBaseY + tankH * 0.84, zSign * (tankD * 0.5 + ribD * 0.85));
+        tagPart(lug, `Lifting Lug (${corner})`, '4-point overhead crane lift bollard (Front/Rear wall)', 'Tank & Structure');
+        const jack = addCadMesh(groups.tank, new THREE.BoxGeometry(coreW * 0.22, coreW * 0.18, ribD * 1.6), mats.tankSolid);
+        jack.position.set(xSign * (tankW * 0.465), tankBaseY + coreW * 0.18, zSign * (tankD * 0.5 + ribD * 0.90));
+        tagPart(jack, `Jacking Pad (${corner})`, '4-point hydraulic jacking lug (Front/Rear wall)', 'Tank & Structure');
       }
     }
 
     const valveBody = addCadMesh(groups.tank, new THREE.CylinderGeometry(coreW * 0.045, coreW * 0.045, coreW * 0.16, 12), mats.brassValve, { edges: false });
-    valveBody.rotation.x = Math.PI / 2; valveBody.position.set(tankW * 0.42, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.08);
+    valveBody.rotation.x = Math.PI / 2; valveBody.position.set(tankW * 0.34, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.08);
     tagPart(valveBody, 'Bottom Oil Drain & Filter Valve', 'Brass gate valve with sampling port', 'Tank & Structure');
     const handwheel = new THREE.Mesh(new THREE.TorusGeometry(coreW * 0.065, coreW * 0.014, 8, 18), mats.blueValve);
-    handwheel.position.set(tankW * 0.42, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.16);
+    handwheel.position.set(tankW * 0.34, tankBaseY + coreW * 0.12, tankD * 0.5 + coreW * 0.16);
     tagPart(handwheel, 'Drain Valve Handwheel', 'Bottom oil drain / filtration isolation', 'Tank & Structure');
     groups.tank.add(handwheel);
 
