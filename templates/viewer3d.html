@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.13)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.14)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.13</p>
+        <p>Parametric Transformer Visualizer · v4.9.14</p>
       </div>
     </div>
 
@@ -2946,13 +2946,13 @@ function buildTransformer(spec, reframeCamera = false) {
   let hvNeutralTarget = null;
   if (hasHvNeutral) {
     if (isEHV) {
-      // EHV (>= 110 kV): +X side-wall neutral turret forward of radiators & above marshalling box, angled outward
-      const nH = Math.min(hvHeight * 0.36, Math.max(coreW * 0.85, 0.42));
-      const nR = hvRadius * 0.68;
-      const tiltOut = Math.PI * 0.34;
+      // EHV (>= 110 kV): +X rear-right side-wall neutral turret behind radiators & far from Marshalling Box operator zone
+      const nH = Math.min(hvHeight * 0.42, Math.max(coreW * 1.15, 0.78));
+      const nR = hvRadius * 0.70;
+      const tiltOut = Math.PI * 0.33;
       const baseX = tankW * 0.5;
-      const baseY = tankBaseY + tankH * 0.80;
-      const baseZ = tankD * 0.30;
+      const baseY = tankBaseY + tankH * 0.78;
+      const baseZ = -tankD * 0.44;
       hvNeutralTarget = {
         mode: 'side', nH, nR, tiltOut,
         x: baseX, y: baseY, z: baseZ,
@@ -3089,6 +3089,42 @@ function buildTransformer(spec, reframeCamera = false) {
     tagPart(handwheel, 'Drain Valve Handwheel', 'Bottom oil drain / filtration isolation', 'Tank & Structure');
     groups.tank.add(handwheel);
 
+    // 2× Diagonal Tank Earthing Pads (IS 2026 / IEC 60076 grounding bosses: Front-Left & Rear-Right)
+    const earthW = Math.max(0.055, coreW * 0.16), earthH = Math.max(0.036, coreW * 0.11), earthD = Math.max(0.016, wallT * 1.1);
+    const earthCoords = [
+      { label: 'Front-Left', x: -tankW * 0.34, z: tankD * 0.5 + earthD * 0.45, zDir: 1 },
+      { label: 'Rear-Right', x:  tankW * 0.34, z: -(tankD * 0.5 + earthD * 0.45), zDir: -1 },
+    ];
+    for (const ec of earthCoords) {
+      const eGrp = new THREE.Group();
+      eGrp.position.set(ec.x, tankBaseY + coreW * 0.14, ec.z);
+      addCadMesh(eGrp, new THREE.BoxGeometry(earthW, earthH, earthD), mats.copperFlag);
+      for (const bx of [-earthW * 0.28, earthW * 0.28]) {
+        const eBolt = addCadMesh(eGrp, new THREE.CylinderGeometry(earthH * 0.18, earthH * 0.18, earthD * 0.9, 6), mats.metalTrim, { edges: false });
+        eBolt.rotation.x = Math.PI / 2;
+        eBolt.position.set(bx, 0, ec.zDir * earthD * 0.55);
+      }
+      tagPart(eGrp, `Tank Earthing Pad (${ec.label})`, '2× M12/M16 diagonal grounding boss · IS 2026 / IEC 60076', 'Tank & Structure');
+      groups.tank.add(eGrp);
+    }
+
+    // Stainless-Steel Rating & Diagram Nameplate (mounted on front bottom sill, solid-backed in Cutaway & Solid modes)
+    const plateW = Math.min(tankW * 0.18, Math.max(0.16, coreW * 0.65));
+    const plateH = Math.min(tankH * 0.085, Math.max(0.09, coreW * 0.34));
+    const plateT = Math.max(0.005, wallT * 0.4);
+    const npGrp = new THREE.Group();
+    npGrp.position.set(-tankW * 0.10, tankBaseY + tankH * 0.068, tankD * 0.5 + plateT * 0.6);
+    addCadMesh(npGrp, new THREE.BoxGeometry(plateW * 1.06, plateH * 1.08, plateT * 0.7), mats.coreClamp, { edges: false });
+    const npFace = addCadMesh(npGrp, new THREE.BoxGeometry(plateW, plateH, plateT), mats.metalTrim);
+    npFace.position.z = plateT * 0.35;
+    tagPart(
+      npGrp,
+      'Rating & Diagram Nameplate',
+      `${rating.toLocaleString('en-IN')} kVA · ${hvKv}/${lvKv} kV · ${vg} · ${cooling} · W/O ${spec.workOrder || 'DRAFT'}`,
+      'Tank & Structure'
+    );
+    groups.tank.add(npGrp);
+
     buildControlCabinet(groups.marshallingBox, {
       depthX: boxD, heightY: boxH, widthZ: boxW,
       posX: tankW * 0.5 + boxD * 0.5, posY: tankBaseY + tankH * 0.36, posZ: tankD * 0.34,
@@ -3141,6 +3177,30 @@ function buildTransformer(spec, reframeCamera = false) {
       tagPart(manhole, 'Inspection Manhole Cover', `Ø ${Math.round(manR * 2000)} mm bolted internal access hatch`, 'Tank & Structure');
       buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, manZ, manX);
     }
+
+    // Pressure Relief Device (PRD) on Top Cover (clear of bushings, manhole & cover-mounted 1N)
+    const prdR = Math.max(0.048, coreW * 0.13);
+    const prdH = Math.max(0.11, coreW * 0.34);
+    const prdX = tankW * 0.27;
+    const prdZ = tankD * 0.04;
+    const prdGrp = new THREE.Group();
+    prdGrp.position.set(prdX, coverY + coverT, prdZ);
+
+    const prdNeck = addCadMesh(prdGrp, new THREE.CylinderGeometry(prdR * 0.78, prdR * 0.92, prdH * 0.55, 20), mats.tankSolid, { threshold: 35 });
+    prdNeck.position.y = prdH * 0.275;
+    const prdFlange = addCadMesh(prdGrp, new THREE.CylinderGeometry(prdR * 1.15, prdR * 1.15, prdH * 0.12, 20), mats.metalTrim, { threshold: 35 });
+    prdFlange.position.y = prdH * 0.56;
+    const prdCap = addCadMesh(prdGrp, new THREE.CylinderGeometry(prdR * 0.92, prdR * 1.04, prdH * 0.32, 20), mats.phaseU, { threshold: 35 });
+    prdCap.position.y = prdH * 0.76;
+    // Visual trip-flag rod & oil-discharge cowl
+    const prdFlag = addCadMesh(prdGrp, new THREE.CylinderGeometry(prdR * 0.10, prdR * 0.10, prdH * 0.45, 10), mats.phaseV, { edges: false });
+    prdFlag.position.set(0, prdH * 1.10, 0);
+    const prdCowl = addCadMesh(prdGrp, new THREE.CylinderGeometry(prdR * 0.34, prdR * 0.38, prdR * 1.1, 14), mats.radSteel, { threshold: 35 });
+    prdCowl.rotation.z = Math.PI / 2;
+    prdCowl.position.set(prdR * 0.75, prdH * 0.42, 0);
+
+    tagPart(prdGrp, 'Pressure Relief Device (PRD)', `Ø ${Math.round(prdR * 2000)} mm spring-loaded vent + trip flag · IS 2026 / IEC 60076`, 'Controls');
+    groups.cover.add(prdGrp);
   }
 
   // 6. Pressed-Steel Radiator Banks, Fans & OFAF/ODAF Oil Pumps
@@ -3236,7 +3296,7 @@ function buildTransformer(spec, reframeCamera = false) {
       tagPart(pocket, 'HV Neutral Side-Wall Pocket (1N)', `${hvKv} kV Star Neutral · IEC 60076-3 cleared +X turret`, 'Terminals');
     }
 
-    const neutralClassLabel = isEHV ? '36/52 kV Solidly Earthed Neutral · +X Side-Wall Turret' : `${hvKv} kV Star Neutral · Staggered +X Cover Turret`;
+    const neutralClassLabel = isEHV ? '36/52 kV Solidly Earthed Neutral · Rear-Right (+X/-Z) Turret (Clear of Marshalling Box)' : `${hvKv} kV Star Neutral · Staggered +X Cover Turret`;
     tagPart(bn, 'HV Neutral Bushing (1N)', neutralClassLabel, 'Terminals');
     groups.bushings.add(bn);
     addLeadBadge(groups.leadLabels, tipPos.clone().add(new THREE.Vector3(nR * 1.1, nR * 1.2, 0)), '1N', '#1e293b');
@@ -3314,18 +3374,47 @@ function buildTransformer(spec, reframeCamera = false) {
       currentTerminalSummary = `${hvCountStr} · ${hasLvNeutral ? '4 LV (3+2n)' : '3 LV'}`;
     }
   }
-  const consR = Math.max(0.11, tankH * 0.13), consL = Math.max(tankD * 0.74, coreW * 1.9);
-  const consX = -(tankW * 0.5 + flangeOverhang + consR * 1.15), consY = bushTopY + tankH * 0.42, consZ = -tankD * 0.12;
-  const consDetail = `Ø ${Math.round(consR * 2000)} × ${Math.round(consL * 1000)} mm · Thermal oil expansion drum`;
+  // Enlarged Oil Conservator (~8.5% gross tank volume / ~9–10% net oil) with optional OLTC partition ring
+  const consL = Math.max(tankD * 0.88, coreW * 2.2);
+  const consR = Math.max(0.14, Math.min(tankH * 0.20, Math.sqrt((0.085 * tankW * tankD * tankH) / (Math.PI * consL))));
+  const consX = -(tankW * 0.5 + flangeOverhang + consR * 1.15), consY = bushTopY + tankH * 0.46, consZ = -tankD * 0.08;
+  const consVolL = Math.round(Math.PI * consR * consR * consL * 1000);
+  const consDetail = `Ø ${Math.round(consR * 2000)} × ${Math.round(consL * 1000)} mm (~${consVolL.toLocaleString('en-IN')} L${rating >= 2500 ? ' · Main + OLTC Partition' : ''})`;
   const conservator = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR, consR, consL, 28), mats.tankSolid, { threshold: 35 });
   conservator.rotation.x = Math.PI / 2; conservator.position.set(consX, consY, consZ);
   tagPart(conservator, 'Oil Conservator Tank', consDetail, 'Cooling');
 
+  if (rating >= 2500) {
+    const partRing = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR * 1.035, consR * 1.035, wallT * 1.2, 28), mats.coreClamp, { threshold: 35 });
+    partRing.rotation.x = Math.PI / 2; partRing.position.set(consX, consY, consZ + consL * 0.26);
+    tagPart(partRing, 'OLTC Conservator Partition Seam', 'Dedicated OLTC oil expansion compartment', 'Cooling');
+  }
+
   for (const zSign of [-1, 1]) {
-    const cap = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR * 1.08, consR * 1.08, wallT * 1.3, 28), mats.tankSolid, { threshold: 35 });
+    const cap = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR * 1.07, consR * 1.07, wallT * 1.3, 28), mats.tankSolid, { threshold: 35 });
     cap.rotation.x = Math.PI / 2; cap.position.set(consX, consY, consZ + zSign * (consL * 0.5));
     tagPart(cap, 'Conservator End Cover', consDetail, 'Cooling');
   }
+
+  // Magnetic Oil Level Gauge (MOG) mounted on front (+Z) conservator end cap
+  const mogR = Math.max(0.055, consR * 0.34);
+  const mogZ = consZ + consL * 0.5 + wallT * 0.85;
+  const mogGrp = new THREE.Group();
+  mogGrp.position.set(consX, consY, mogZ);
+  const mogBezel = addCadMesh(mogGrp, new THREE.CylinderGeometry(mogR, mogR * 1.06, wallT * 1.4, 24), mats.fanDark, { threshold: 35 });
+  mogBezel.rotation.x = Math.PI / 2;
+  const mogFace = new THREE.Mesh(new THREE.CylinderGeometry(mogR * 0.84, mogR * 0.84, wallT * 0.5, 24), mats.metalTrim);
+  mogFace.rotation.x = Math.PI / 2; mogFace.position.z = wallT * 0.55;
+  mogGrp.add(mogFace);
+  const mogNeedle = new THREE.Mesh(new THREE.BoxGeometry(mogR * 0.14, mogR * 0.68, wallT * 0.3), mats.phaseU);
+  mogNeedle.position.set(mogR * 0.16, mogR * 0.16, wallT * 0.88);
+  mogNeedle.rotation.z = -0.55;
+  mogGrp.add(mogNeedle);
+  const mogGlass = new THREE.Mesh(new THREE.CylinderGeometry(mogR * 0.86, mogR * 0.86, wallT * 0.25, 24), mats.sightGlass);
+  mogGlass.rotation.x = Math.PI / 2; mogGlass.position.z = wallT * 0.95;
+  mogGrp.add(mogGlass);
+  tagPart(mogGrp, 'Magnetic Oil Level Gauge (MOG)', `Ø ${Math.round(mogR * 2000)} mm dial with low-oil alarm contacts · IS 2026`, 'Controls');
+  groups.bushings.add(mogGrp);
 
   const bracketAnchorX = -(tankW * 0.5 - wallT * 0.5), bracketSpanX = Math.abs(consX - bracketAnchorX);
   for (const zOff of [-consL * 0.3, consL * 0.3]) {
@@ -3348,9 +3437,51 @@ function buildTransformer(spec, reframeCamera = false) {
   const buchBox = addCadMesh(groups.bushings, new THREE.BoxGeometry(coreW * 0.20, coreW * 0.16, coreW * 0.20), mats.coreClamp);
   buchBox.position.set((consX + pipeTargetX) * 0.5, bushTopY + pipeH, consZ);
   tagPart(buchBox, 'Buchholz Protection Relay', 'Double-float gas & oil surge relay', 'Controls');
-  const breather = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR * 0.18, consR * 0.18, consR * 0.8, 16), mats.breatherBlue, { threshold: 35 });
-  breather.position.set(consX - consR * 0.5, consY - consR * 1.45, consZ + consL * 0.42);
-  tagPart(breather, 'Silica Gel Dehydrating Breather', 'Moisture-absorbing air intake for conservator', 'Cooling');
+
+  // Silica Gel Dehydrating Breather routed down to Operator Eye Level (~1,450 mm from floor, clear of OLTC & radiators)
+  const bPipeR = Math.max(0.010, coreW * 0.026);
+  const breatherX = -(tankW * 0.5 + wallT * 2.8);
+  const breatherZ = tankD * 0.485;
+  const eyeY = Math.min(coverY - tankH * 0.28, Math.max(tankBaseY + 0.32, 1.45));
+  const bTopY = consY - consR * 0.92;
+  const bExitZ = consZ + consL * 0.40;
+  const bCylR = Math.max(0.036, Math.min(0.075, consR * 0.15));
+  const bCylH = Math.max(0.16, Math.min(0.34, consR * 0.65));
+
+  // Horizontal breather pipe run from conservator front-bottom -> front-left corner
+  const bSpanX = Math.abs(breatherX - consX);
+  if (bSpanX > 0.01) {
+    const bpX = addCadMesh(groups.bushings, new THREE.CylinderGeometry(bPipeR, bPipeR, bSpanX, 10), mats.radSteel, { edges: false });
+    bpX.rotation.z = Math.PI / 2; bpX.position.set((consX + breatherX) * 0.5, bTopY, bExitZ);
+    tagPart(bpX, 'Breather Air Pipe', 'Conservator air-intake line to eye-level breather', 'Cooling');
+  }
+  const bSpanZ = Math.abs(breatherZ - bExitZ);
+  if (bSpanZ > 0.01) {
+    const bpZ = addCadMesh(groups.bushings, new THREE.CylinderGeometry(bPipeR, bPipeR, bSpanZ, 10), mats.radSteel, { edges: false });
+    bpZ.rotation.x = Math.PI / 2; bpZ.position.set(breatherX, bTopY, (bExitZ + breatherZ) * 0.5);
+    tagPart(bpZ, 'Breather Air Pipe', 'Conservator air-intake line to eye-level breather', 'Cooling');
+  }
+  const bDropTopY = bTopY;
+  const bDropBotY = eyeY + bCylH * 0.5;
+  const bDropH = Math.max(0.08, bDropTopY - bDropBotY);
+  const bpDrop = addCadMesh(groups.bushings, new THREE.CylinderGeometry(bPipeR, bPipeR, bDropH, 10), mats.radSteel, { edges: false });
+  bpDrop.position.set(breatherX, bDropBotY + bDropH * 0.5, breatherZ);
+  tagPart(bpDrop, 'Breather Downcomer Pipe', `Routed to operator eye level (${Math.round(eyeY * 1000)} mm)`, 'Cooling');
+
+  // Wall-mount pipe clamp bracket at breather elevation
+  const bClamp = addCadMesh(groups.bushings, new THREE.BoxGeometry(wallT * 3.2, bPipeR * 2.8, bPipeR * 2.8), mats.coreClamp, { edges: false });
+  bClamp.position.set(-(tankW * 0.5 + wallT * 1.4), eyeY + bCylH * 0.55, breatherZ);
+
+  // Breather canister (metal top cap + blue silica gel body + bottom oil-seal cup)
+  const breatherGrp = new THREE.Group();
+  breatherGrp.position.set(breatherX, eyeY, breatherZ);
+  const bCapTop = addCadMesh(breatherGrp, new THREE.CylinderGeometry(bCylR * 1.08, bCylR * 1.08, bCylH * 0.14, 16), mats.metalTrim, { edges: false });
+  bCapTop.position.y = bCylH * 0.43;
+  const bBody = addCadMesh(breatherGrp, new THREE.CylinderGeometry(bCylR, bCylR, bCylH * 0.72, 16), mats.breatherBlue, { threshold: 35 });
+  const bOilCup = addCadMesh(breatherGrp, new THREE.CylinderGeometry(bCylR * 0.92, bCylR * 0.78, bCylH * 0.22, 16), mats.sightGlass, { edges: false });
+  bOilCup.position.y = -bCylH * 0.45;
+  tagPart(breatherGrp, 'Silica Gel Dehydrating Breather', `Eye-level mount (${Math.round(eyeY * 1000)} mm) with bottom oil-seal cup · IS 2026`, 'Cooling');
+  groups.bushings.add(breatherGrp);
 
   // 8. Bay 3: Tank Fabrication Plan & 3D Clearance Bounding Zones
   currentTankPlan = computeTankAndClearancePlan(spec, {
