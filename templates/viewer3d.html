@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.12)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.13)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.12</p>
+        <p>Parametric Transformer Visualizer · v4.9.13</p>
       </div>
     </div>
 
@@ -1615,6 +1615,44 @@ function computeTankAndClearancePlan(spec, geom) {
     },
   ];
 
+  if (geom.hasHvNeutral && geom.hvNeutralTarget) {
+    const isEHVCheck = hvKv >= 110;
+    const isCondCheck = hvKv >= 60;
+    const bx1W = geom.limbSpacing * 0.9 + (geom.hvShiftX || 0);
+    const rotZ1W = isEHVCheck ? -0.10 : 0.0;
+    const rotX1W = isEHVCheck ? -0.07 : (isCondCheck ? -0.05 : 0.0);
+    const p1WBase = new THREE.Vector3(bx1W, geom.bushTopY, geom.hvZ);
+    const p1WTip = new THREE.Vector3(
+      bx1W + geom.hvHeight * Math.sin(-rotZ1W),
+      geom.bushTopY + geom.hvHeight * Math.cos(rotZ1W) * Math.cos(rotX1W),
+      geom.hvZ + geom.hvHeight * Math.sin(rotX1W)
+    );
+    const p1NTip = geom.hvNeutralTarget.tipPos;
+    // Closest point on 1W bushing axis to 1N terminal tip
+    const segV = new THREE.Vector3().subVectors(p1WTip, p1WBase);
+    const segW = new THREE.Vector3().subVectors(p1NTip, p1WBase);
+    const tClamp = Math.max(0, Math.min(1, segV.dot(segW) / Math.max(segV.lengthSq(), 1e-9)));
+    const p1WClosest = p1WBase.clone().addScaledVector(segV, tClamp);
+    const neutralAirActual = Math.round(p1WClosest.distanceTo(p1NTip) * 1000);
+    const neutralAirReq = Math.max(120, Math.round(bil * 0.72 + 70));
+    const midPt = new THREE.Vector3().addVectors(p1WClosest, p1NTip).multiplyScalar(0.5);
+    const spanVec = new THREE.Vector3(
+      Math.max(0.06, Math.abs(p1NTip.x - p1WClosest.x)),
+      Math.max(0.06, Math.abs(p1NTip.y - p1WClosest.y)),
+      Math.max(0.06, Math.abs(p1NTip.z - p1WClosest.z))
+    );
+    checks.push({
+      id: 'hv_neutral_air',
+      name: 'HV 1W → 1N Neutral Air Gap',
+      actualMm: neutralAirActual,
+      reqMm: neutralAirReq,
+      status: classify(neutralAirActual, neutralAirReq),
+      isInternal: false,
+      boxCenter: midPt,
+      boxSize: spanVec,
+    });
+  }
+
   return {
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating,
     tankW, tankD, tankH, coverW, coverD, plateThk, railGaugeMm, wheelDiaMm,
@@ -2011,7 +2049,7 @@ function buildInterPhaseJumpers(parent, labelParent, cfg, mats, onMeshCreated = 
   const {
     clocking, limbXs, limbCenterY, windingH, coreW, topYokeY, yokeH,
     hvOuterR, lvOuterR, hvZ, lvZ, coverY, tankW, tankD, wallT,
-    ductY, ductH, splitGap, isHighCurrentLv,
+    ductY, ductH, splitGap, isHighCurrentLv, hvNeutralTarget,
   } = cfg;
 
   const barW = Math.max(0.014, coreW * 0.068);
@@ -2076,10 +2114,13 @@ function buildInterPhaseJumpers(parent, labelParent, cfg, mats, onMeshCreated = 
       addBar(limbXs[i], coilTopY, hvBusZ, limbXs[i], hvBusY, hvBusZ, mats.copperFlag, 'hv_leads');
       addBolt(limbXs[i], hvBusY, hvBusZ);
     }
-    if (clocking.hasHvNeutral) {
-      const nx = Math.min(tankW * 0.42, limbXs[2] + coreW * 0.65);
+    if (clocking.hasHvNeutral && hvNeutralTarget) {
+      const nx = Math.min(tankW * 0.5 - wallT * 1.6, hvNeutralTarget.x);
+      const ny = hvNeutralTarget.y;
+      const nz = hvNeutralTarget.z;
       addBar(limbXs[2], hvBusY, hvBusZ, nx, hvBusY, hvBusZ, mats.copperFlag, 'hv_leads');
-      addBar(nx, hvBusY, hvBusZ, nx, coverY, hvZ, mats.copperFlag, 'hv_leads');
+      addBar(nx, hvBusY, hvBusZ, nx, hvBusY, nz, mats.copperFlag, 'hv_leads');
+      addBar(nx, hvBusY, nz, nx, ny, nz, mats.copperFlag, 'hv_leads');
     }
     addLeadBadge(labelParent, new THREE.Vector3(0, hvBusY + barW, hvBusZ), 'HV Star Point Bus (1N)', '#1e293b');
   }
@@ -2620,7 +2661,8 @@ function buildTransformer(spec, reframeCamera = false) {
   const hasHvNeutral = clocking.hasHvNeutral, hasLvNeutral = clocking.hasLvNeutral, isDualLv = clocking.isDualLv;
   const isHighCurrentLv = lvKv <= 1.2 && currentWindingPlan.lvLinePerSecA >= 900;
 
-  const neutralDeckBonus = (hasHvNeutral || hasLvNeutral) ? coreW * 0.95 : (isDualLv ? coreW * 0.55 : 0);
+  const isEHVPre = hvKv >= 110;
+  const neutralDeckBonus = (hasHvNeutral && !isEHVPre) ? coreW * 1.05 : ((hasHvNeutral || hasLvNeutral) ? coreW * 0.72 : (isDualLv ? coreW * 0.55 : 0));
   const tankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 1.05 + neutralDeckBonus;
   const tankD = Math.max(hvOuterR * 2 + coreW * 1.15, coreW * 2.35);
   const tankH = totalCoreH + coreW * 0.68, wallT = Math.max(0.014, coreW * 0.045);
@@ -2892,11 +2934,51 @@ function buildTransformer(spec, reframeCamera = false) {
     windingSelectableMeshes.push({ mesh: hvLead, defaultMat: mats.busbar, layerKey: 'hv_leads', limbIdx: i });
   }
 
+  // Precompute IEC 60076-3 / IS 2026-3 compliant HV Neutral (1N) turret coordinates
+  const isCondenserHv = hvKv >= 60, isEHV = hvKv >= 110, isDistHv = hvKv < 60;
+  const hvHeight = isDistHv
+    ? Math.max(coreW * 1.05, Math.min(tankH * 0.85, (0.30 + Math.sqrt(hvKv) * 0.11) * (coreW / 0.38)))
+    : Math.max(coreW * 1.25, Math.min(tankH * 1.4, (0.38 + Math.sqrt(hvKv) * 0.15) * (coreW / 0.38)));
+  const hvRadius = Math.max(0.032, coreW * (isCondenserHv ? 0.145 : 0.122));
+  const hvSheds = hvKv >= 220 ? 22 : (hvKv >= 110 ? 18 : (hvKv >= 60 ? 14 : (hvKv >= 22 ? 9 : 6)));
+  const hvShiftX = hasHvNeutral ? (isEHV ? -coreW * 0.18 : -coreW * 0.32) : 0;
+
+  let hvNeutralTarget = null;
+  if (hasHvNeutral) {
+    if (isEHV) {
+      // EHV (>= 110 kV): +X side-wall neutral turret forward of radiators & above marshalling box, angled outward
+      const nH = Math.min(hvHeight * 0.36, Math.max(coreW * 0.85, 0.42));
+      const nR = hvRadius * 0.68;
+      const tiltOut = Math.PI * 0.34;
+      const baseX = tankW * 0.5;
+      const baseY = tankBaseY + tankH * 0.80;
+      const baseZ = tankD * 0.30;
+      hvNeutralTarget = {
+        mode: 'side', nH, nR, tiltOut,
+        x: baseX, y: baseY, z: baseZ,
+        tipPos: new THREE.Vector3(baseX + nH * Math.sin(tiltOut), baseY + nH * Math.cos(tiltOut), baseZ),
+      };
+    } else {
+      // Distribution / HV (< 110 kV): +X cover edge staggered forward between HV & LV rows, tilted slightly outward
+      const nH = hvHeight * 0.58;
+      const nR = hvRadius * 0.78;
+      const tiltOut = 0.12;
+      const baseX = tankW * 0.5 - nR * 2.2;
+      const baseY = bushTopY;
+      const baseZ = tankD * 0.02;
+      hvNeutralTarget = {
+        mode: 'cover', nH, nR, tiltOut,
+        x: baseX, y: baseY, z: baseZ,
+        tipPos: new THREE.Vector3(baseX + nH * Math.sin(tiltOut), baseY + nH * Math.cos(tiltOut), baseZ),
+      };
+    }
+  }
+
   // 3A. Vector-Group Inter-Phase Delta / Star Jumper Busbars
   buildInterPhaseJumpers(groups.jumpers, groups.leadLabels, {
     clocking, limbXs, limbCenterY, windingH, coreW, topYokeY, yokeH,
     hvOuterR, lvOuterR, hvZ, lvZ, coverY, tankW, tankD, wallT,
-    ductY, ductH, splitGap, isHighCurrentLv,
+    ductY, ductH, splitGap, isHighCurrentLv, hvNeutralTarget,
   }, mats, (m, mat, groupTag) => {
     m.userData.pickTarget = { bay: 'winding', layerKey: groupTag, limbIdx: 0 };
     windingSelectableMeshes.push({ mesh: m, defaultMat: mat, layerKey: groupTag, limbIdx: 0 });
@@ -3121,22 +3203,14 @@ function buildTransformer(spec, reframeCamera = false) {
   // 7. HV & LV Bushings + Cantilevered Oil Conservator Tank
   // 7. Vector-Group-Accurate HV & LV Bushings / High-Current Bus-Ducts
   
-  const isCondenserHv = hvKv >= 60, isEHV = hvKv >= 110, isDistHv = hvKv < 60;
-  const hvHeight = isDistHv ? Math.max(coreW * 1.05, Math.min(tankH * 0.85, (0.30 + Math.sqrt(hvKv) * 0.11) * (coreW / 0.38))) 
-  : Math.max(coreW * 1.25, Math.min(tankH * 1.4, (0.38 + Math.sqrt(hvKv) * 0.15) * (coreW / 0.38)));
-  
-  const hvRadius = Math.max(0.032, coreW * (isCondenserHv ? 0.145 : 0.122));
-  const hvSheds = hvKv >= 220 ? 22 : (hvKv >= 110 ? 18 : (hvKv >= 60 ? 14 : (hvKv >= 22 ? 9 : 6)));
-
-  const hvShiftX = hasHvNeutral ? -coreW * 0.25 : 0;
   for (let i = 0; i < 3; i++) {
     const bx = limbXs[i] * 0.9 + hvShiftX;
     const b = buildBushing(hvHeight, hvRadius, hvSheds, {
-  hasCoronaRing: isEHV,
-  isCondenser: isCondenserHv,
-  isDistribution: isDistHv,
-  hasArcingHorn: isDistHv && hvKv >= 6,
-}, mats);
+      hasCoronaRing: isEHV,
+      isCondenser: isCondenserHv,
+      isDistribution: isDistHv,
+      hasArcingHorn: isDistHv && hvKv >= 6,
+    }, mats);
     b.position.set(bx, bushTopY, hvZ);
     if (isEHV) { b.rotation.z = (1 - i) * 0.10; b.rotation.x = -0.07; }
     else if (isCondenserHv) { b.rotation.x = -0.05; }
@@ -3145,15 +3219,27 @@ function buildTransformer(spec, reframeCamera = false) {
     addLeadBadge(groups.leadLabels, new THREE.Vector3(bx, bushTopY + hvHeight * 1.12, hvZ), PHASE_SPECS[i].hvLead, PHASE_SPECS[i].cssColor);
   }
 
-  // HV Neutral (1N) on +X side (clear of conservator on -X)
-  if (hasHvNeutral) {
-    const nH = hvHeight * 0.56, nR = hvRadius * 0.80;
-    const bn = buildBushing(nH, nR, Math.max(5, Math.round(hvSheds * 0.55)), { isCondenser: false }, mats);
-    const nx = Math.min(tankW * 0.5 - nR * 2.5, limbSpacing * 0.9 + hvShiftX + Math.max(hvRadius * 4.4, coreW * 0.72));
-    bn.position.set(nx, bushTopY, hvZ);
-    tagPart(bn, 'HV Neutral Bushing (1N)', `${hvKv} kV Star Neutral · Grounded terminal`, 'Terminals');
+  // HV Neutral (1N): IEC 60076-3 / IS 2026-3 compliant placement clear of 1W phase-to-earth air-strike cone
+  if (hasHvNeutral && hvNeutralTarget) {
+    const { mode, nH, nR, tiltOut, x: nx, y: ny, z: nz, tipPos } = hvNeutralTarget;
+    const nSheds = isEHV ? 7 : Math.max(4, Math.round(hvSheds * 0.55));
+    const bn = buildBushing(nH, nR, nSheds, { isCondenser: false, isDistribution: !isEHV && hvKv < 60 }, mats);
+    bn.position.set(nx, ny, nz);
+    bn.rotation.z = -tiltOut;
+
+    if (mode === 'side') {
+      // Welded side-wall neutral turret pocket box on +X end wall (above marshalling box, forward of radiators)
+      const pocketW = Math.max(wallT * 3.5, nR * 1.8);
+      const pocketH = nR * 3.2;
+      const pocket = addCadMesh(groups.bushings, new THREE.BoxGeometry(pocketW, pocketH, pocketH), mats.tankSolid);
+      pocket.position.set(nx + pocketW * 0.35, ny, nz);
+      tagPart(pocket, 'HV Neutral Side-Wall Pocket (1N)', `${hvKv} kV Star Neutral · IEC 60076-3 cleared +X turret`, 'Terminals');
+    }
+
+    const neutralClassLabel = isEHV ? '36/52 kV Solidly Earthed Neutral · +X Side-Wall Turret' : `${hvKv} kV Star Neutral · Staggered +X Cover Turret`;
+    tagPart(bn, 'HV Neutral Bushing (1N)', neutralClassLabel, 'Terminals');
     groups.bushings.add(bn);
-    addLeadBadge(groups.leadLabels, new THREE.Vector3(nx, bushTopY + nH * 1.15, hvZ), '1N', '#1e293b');
+    addLeadBadge(groups.leadLabels, tipPos.clone().add(new THREE.Vector3(nR * 1.1, nR * 1.2, 0)), '1N', '#1e293b');
   }
 
   const hvCountStr = hasHvNeutral ? '4 HV (3+1N)' : '3 HV';
@@ -3302,6 +3388,8 @@ function buildTransformer(spec, reframeCamera = false) {
     hasLvNeutral,
     isDualLv,
     isHighCurrentLv,
+    hvShiftX,
+    hvNeutralTarget,
   });
 
   const statusColors = { PASS: 0x16a34a, WARN: 0xf59e0b, CLASH: 0xdc2626 };
