@@ -34,9 +34,9 @@ import torch.nn as nn
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, StreamingResponse
-from pydantic import BaseModel, Field
 from dxf_export import build_transformer_dxf
 from pdf_report import BRAND_TITLE, build_design_sheet_pdf
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 warnings.filterwarnings("ignore")
 torch.set_num_threads(1)
@@ -916,6 +916,31 @@ class TransformerSpec(BaseModel):
     Window_Width_min:     Optional[float] = Field(None, gt=0)
     Window_Width_max:     Optional[float] = Field(None, gt=0)
 
+class DxfExportSpec(BaseModel):
+    """Validated payload for /export-dxf. Accepts both camelCase and snake_case keys."""
+    model_config = ConfigDict(populate_by_name=True)
+
+    # Required electrical & predicted geometry fields (typos now return HTTP 422)
+    rating: float = Field(..., gt=0, validation_alias=AliasChoices("rating", "Rating"))
+    hv_volt: float = Field(..., gt=0, validation_alias=AliasChoices("hvVolt", "HV_Line_Voltage"))
+    lv_volt: float = Field(..., gt=0, validation_alias=AliasChoices("lvVolt", "LV_Line_Voltage"))
+    core_width: float = Field(..., gt=0, validation_alias=AliasChoices("coreWidth", "Core_Width"))
+    lv_thickness: float = Field(..., gt=0, validation_alias=AliasChoices("lvThickness", "LV_Thickness"))
+    hv_dia: float = Field(..., gt=0, validation_alias=AliasChoices("hvDia", "HV_Width_Dia"))
+    lv_hv_gap: float = Field(..., gt=0, validation_alias=AliasChoices("lvHvGap", "LV_to_HV_Gap"))
+
+    # Optional metadata & secondary parameters with safe defaults
+    bil: float = Field(95.0, gt=0, validation_alias=AliasChoices("bil", "Standard_BIL"))
+    vector_group: str = Field("Dyn11", min_length=1, validation_alias=AliasChoices("vectorGroup", "Vector_Group"))
+    cooling: str = Field("ONAN", min_length=1, validation_alias=AliasChoices("cooling", "Cooling_Type"))
+    conductor: str = Field("Cu", min_length=1, validation_alias=AliasChoices("conductor", "Conductor_Material"))
+    core_grade: str = Field("M4", min_length=1, validation_alias=AliasChoices("coreGrade", "Core_Grade"))
+    work_order: str = Field("DRAFT", validation_alias=AliasChoices("workOrder", "Work_Order"))
+    customer: str = Field("Standard Customer", validation_alias=AliasChoices("customer", "Customer"))
+    window_height: Optional[float] = Field(
+        None, gt=0, validation_alias=AliasChoices("windowHeight", "Window_Height", "Window_Height_max")
+    )
+
 
 def _ensure_ready() -> None:
     if not state.ready:
@@ -924,16 +949,14 @@ def _ensure_ready() -> None:
         raise HTTPException(status_code=500, detail=f"Model load failed: {state.error}")
     if not state.ready:
         raise HTTPException(status_code=503, detail="Model is still loading. Retry in a few seconds.")
-
-
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def index():
+def index():
     with open(_HTML_FILE, encoding="utf-8") as f:
         return HTMLResponse(content=f.read())
 
 
 @app.api_route("/viewer3d", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def viewer3d():
+def viewer3d():
     if not os.path.exists(_VIEWER_FILE):
         raise HTTPException(status_code=404, detail="templates/viewer3d.html not found.")
     with open(_VIEWER_FILE, encoding="utf-8") as f:
@@ -959,7 +982,7 @@ async def health():
 
 
 @app.get("/priors")
-async def get_priors():
+def get_priors():
     if not state.ready:
         state.ready_event.wait(timeout=15.0)
     if state.priors is None:
@@ -971,7 +994,7 @@ async def get_priors():
 
 
 @app.get("/defaults")
-async def get_defaults(rating: float = Query(..., gt=0, le=250000)):
+def get_defaults(rating: float = Query(..., gt=0, le=250000)):
     if not state.ready:
         state.ready_event.wait(timeout=15.0)
     if state.priors is None or not state.priors.get("rating_curve"):
@@ -983,7 +1006,7 @@ async def get_defaults(rating: float = Query(..., gt=0, le=250000)):
 
 
 @app.post("/predict")
-async def predict(spec: TransformerSpec):
+def predict(spec: TransformerSpec):
     _ensure_ready()
     try:
         row_dict, mlp_out, hybrid_out, meta, warnings_out = _prepare_row_and_predict(spec)
@@ -1026,7 +1049,7 @@ async def predict(spec: TransformerSpec):
 
 
 @app.post("/export-pdf")
-async def export_pdf(spec: TransformerSpec):
+def export_pdf(spec: TransformerSpec):
     _ensure_ready()
     try:
         row_dict, mlp_out, hybrid_out, meta, warnings_out = _prepare_row_and_predict(spec)
@@ -1059,17 +1082,18 @@ async def export_pdf(spec: TransformerSpec):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
 @app.post("/export-dxf")
-async def export_dxf(payload: dict[str, Any]):
+def export_dxf(payload: DxfExportSpec):
     """Generates & downloads a multi-layer AutoCAD GA & CNC Tank Cutout DXF."""
     try:
-        dxf_bytes = build_transformer_dxf(payload)
+        dxf_bytes = build_transformer_dxf(payload.model_dump())
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"DXF generation failed: {exc}")
 
-    wo = str(payload.get("workOrder") or payload.get("Work_Order") or "DRAFT")
-    safe_wo = re.sub(r"[^A-Za-z0-9_-]+", "_", wo)
-    rating_val = int(round(float(payload.get("rating") or payload.get("Rating") or 0)))
+    safe_wo = re.sub(r"[^A-Za-z0-9_-]+", "_", payload.work_order or "DRAFT")
+    rating_val = int(round(payload.rating))
     filename = f"Optimus_Prime_Tank_GA_{rating_val}kVA_{safe_wo}.dxf"
 
     return StreamingResponse(
@@ -1077,6 +1101,7 @@ async def export_dxf(payload: dict[str, Any]):
         media_type="application/dxf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("app:app", host="0.0.0.0", port=port, reload=False)

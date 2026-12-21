@@ -16,20 +16,20 @@ except ImportError:
 
 def _compute_ga_dims(spec: dict) -> dict:
     rating = float(spec.get("rating") or spec.get("Rating") or 1000)
-    hv_v = float(spec.get("hvVolt") or spec.get("HV_Line_Voltage") or 11000)
-    lv_v = float(spec.get("lvVolt") or spec.get("LV_Line_Voltage") or 433)
+    hv_v = float(spec.get("hv_volt") or spec.get("hvVolt") or spec.get("HV_Line_Voltage") or 11000)
+    lv_v = float(spec.get("lv_volt") or spec.get("lvVolt") or spec.get("LV_Line_Voltage") or 433)
     bil = float(spec.get("bil") or spec.get("Standard_BIL") or 95)
-    vg = str(spec.get("vectorGroup") or spec.get("Vector_Group") or "Dyn11")
+    vg = str(spec.get("vector_group") or spec.get("vectorGroup") or spec.get("Vector_Group") or "Dyn11")
     cooling = str(spec.get("cooling") or spec.get("Cooling_Type") or "ONAN").upper()
     conductor = str(spec.get("conductor") or spec.get("Conductor_Material") or "Cu")
-    core_grade = str(spec.get("coreGrade") or spec.get("Core_Grade") or "M4")
-    work_order = str(spec.get("workOrder") or spec.get("Work_Order") or "DRAFT")
+    core_grade = str(spec.get("core_grade") or spec.get("coreGrade") or spec.get("Core_Grade") or "M4")
+    work_order = str(spec.get("work_order") or spec.get("workOrder") or spec.get("Work_Order") or "DRAFT")
     customer = str(spec.get("customer") or spec.get("Customer") or "Standard Customer")
 
-    core_w = max(100.0, float(spec.get("coreWidth") or spec.get("Core_Width") or 220.0))
-    lv_thk = max(2.0, float(spec.get("lvThickness") or spec.get("LV_Thickness") or 6.0))
-    hv_dia = max(2.0, float(spec.get("hvDia") or spec.get("HV_Width_Dia") or 8.0))
-    lv_hv_gap = max(12.0, float(spec.get("lvHvGap") or spec.get("LV_to_HV_Gap") or 40.0))
+    core_w = max(100.0, float(spec.get("core_width") or spec.get("coreWidth") or spec.get("Core_Width") or 220.0))
+    lv_thk = max(2.0, float(spec.get("lv_thickness") or spec.get("lvThickness") or spec.get("LV_Thickness") or 6.0))
+    hv_dia = max(2.0, float(spec.get("hv_dia") or spec.get("hvDia") or spec.get("HV_Width_Dia") or 8.0))
+    lv_hv_gap = max(12.0, float(spec.get("lv_hv_gap") or spec.get("lvHvGap") or spec.get("LV_to_HV_Gap") or 40.0))
 
     core_to_mandrel = max(6.0, round(core_w * 0.03))
     mandrel_wall = 4.0 if core_w < 250 else 6.0
@@ -46,7 +46,7 @@ def _compute_ga_dims(spec: dict) -> dict:
 
     winding_h = core_w * 2.35
     yoke_h = core_w
-    win_h_in = spec.get("windowHeight")
+    win_h_in = spec.get("window_height") or spec.get("windowHeight")
     window_h = max(winding_h * 1.08, float(win_h_in)) if win_h_in else (winding_h + core_w * 0.45)
     total_core_h = yoke_h * 2.0 + window_h
 
@@ -66,21 +66,46 @@ def _compute_ga_dims(spec: dict) -> dict:
     cover_w = tank_w + flange_over * 2
     cover_d = tank_d + flange_over * 2
 
-    banks_per_side = 3 if rating >= 10000 else (2 if rating >= 1000 else 1)
     rad_h = round(tank_h * 0.74)
     rad_depth = round(max(core_w * 0.7, tank_d * 0.36))
     has_fans = "F" in cooling
 
     hv_kv = max(3.3, hv_v / 1000.0)
-    lv_kv = max(0.24, lv_v / 1000.0)
     hv_bush_h = round(max(core_w * 1.15, min(tank_h * 1.35, (0.35 + math.sqrt(hv_kv) * 0.14) * (core_w / 0.38))))
-    lv_bush_h = round(max(core_w * 0.55, min(hv_bush_h * 0.48, (0.2 + math.sqrt(lv_kv) * 0.12) * (core_w / 0.38))))
     hv_turret_d = round(max(68.0, core_w * 0.35))
     lv_turret_d = round(max(52.0, core_w * 0.25))
 
-    return locals()
-
-
+    return {
+        "rating": rating,
+        "hv_v": hv_v,
+        "lv_v": lv_v,
+        "bil": bil,
+        "vg": vg,
+        "cooling": cooling,
+        "conductor": conductor,
+        "core_grade": core_grade,
+        "work_order": work_order,
+        "customer": customer,
+        "core_w": core_w,
+        "limb_pitch": limb_pitch,
+        "tank_w": tank_w,
+        "tank_d": tank_d,
+        "tank_h": tank_h,
+        "plate_thk": plate_thk,
+        "rail_h": rail_h,
+        "wheel_d": wheel_d,
+        "skid_h": skid_h,
+        "base_elev": base_elev,
+        "cover_t": cover_t,
+        "cover_w": cover_w,
+        "cover_d": cover_d,
+        "rad_h": rad_h,
+        "rad_depth": rad_depth,
+        "has_fans": has_fans,
+        "hv_bush_h": hv_bush_h,
+        "hv_turret_d": hv_turret_d,
+        "lv_turret_d": lv_turret_d,
+    }
 def _build_pure_python_r12_dxf(d: dict) -> bytes:
     entities = []
 
