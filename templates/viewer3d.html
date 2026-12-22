@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.16)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.17)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.16</p>
+        <p>Parametric Transformer Visualizer · v4.9.17 (Phase 1+2 Sync)</p>
       </div>
     </div>
 
@@ -1569,7 +1569,9 @@ function computeTankAndClearancePlan(spec, geom) {
   const turretPitchActual = Math.round(geom.limbSpacing * 0.9 * 1000 + ehvFanBonusMm);
   const turretPitchReq = Math.max(150, Math.round(bil * 0.85 + 90));
 
-  const frontRadEdgeZ = -geom.tankD * 0.38 + (geom.banksPerSide - 0.5) * (geom.radZoneSpan / geom.banksPerSide) + geom.radSpan * 0.38;
+  const frontRadEdgeZ = geom.banksPerSide > 0
+    ? (-geom.tankD * 0.38 + (geom.banksPerSide - 0.5) * (geom.radZoneSpan / geom.banksPerSide) + geom.radSpan * 0.38)
+    : -geom.tankD * 0.38;
   const marshallingEdgeZ = geom.tankD * 0.34 - geom.boxW * 0.5;
   const radToBoxActual = Math.max(15, Math.round((marshallingEdgeZ - frontRadEdgeZ) * 1000));
   const radToBoxReq = Math.max(45, Math.round(coreWidthMm * 0.14));
@@ -1653,11 +1655,23 @@ function computeTankAndClearancePlan(spec, geom) {
     });
   }
 
+  const p2 = spec.thermal_tank || null;
+  const syncedTankSteelKg = p2?.tank?.tank_with_structurals_kg ? Math.round(p2.tank.tank_with_structurals_kg) : totalTankSteelKg;
+  const syncedConsMassKg = p2?.tank?.conservator_steel_kg ? Math.round(p2.tank.conservator_steel_kg) : conservatorMassKg;
+  const syncedRadMassKg = (p2?.cooling_and_radiators?.radiator_weight_kg !== undefined) ? Math.round(p2.cooling_and_radiators.radiator_weight_kg) : radiatorMassKg;
+  const syncedOilLitres = p2?.oil_and_conservator?.total_oil_purchase_l ? Math.round(p2.oil_and_conservator.total_oil_purchase_l) : netOilLitres;
+  const syncedOilMassKg = p2?.oil_and_conservator?.approx_oil_weight_kg ? Math.round(p2.oil_and_conservator.approx_oil_weight_kg) : oilMassKg;
+  const syncedActiveMassKg = p2?.weights_summary_kg?.active_part_kg ? Math.round(p2.weights_summary_kg.active_part_kg) : activePartMassKg;
+  const syncedGrossKg = p2?.weights_summary_kg?.total_approx_filled_weight_kg
+    ? Math.round(p2.weights_summary_kg.total_approx_filled_weight_kg)
+    : totalGrossWeightKg;
+
   return {
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating,
     tankW, tankD, tankH, coverW, coverD, plateThk, railGaugeMm, wheelDiaMm,
-    totalTankSteelKg, netOilLitres, oilMassKg,
-    activePartMassKg, radiatorMassKg, conservatorMassKg, accessoriesMassKg, accessoryBreakdown, totalGrossWeightKg,
+    totalTankSteelKg: syncedTankSteelKg, netOilLitres: syncedOilLitres, oilMassKg: syncedOilMassKg,
+    activePartMassKg: syncedActiveMassKg, radiatorMassKg: syncedRadMassKg, conservatorMassKg: syncedConsMassKg,
+    accessoriesMassKg, accessoryBreakdown, totalGrossWeightKg: syncedGrossKg,
     passCount: checks.filter(c => c.status === 'PASS').length,
     clashCount: checks.filter(c => c.status === 'CLASH').length,
     totalChecks: checks.length, checks, plates,
@@ -2631,12 +2645,26 @@ function buildTransformer(spec, reframeCamera = false) {
   const vg = String(spec.vectorGroup || 'Dyn11');
   const cooling = String(spec.cooling || 'ONAN').toUpperCase();
 
+  const mfg = spec.manufacturing || null;
+  const tt = spec.thermal_tank || null;
+  const p2Tank = tt && tt.tank ? tt.tank : null;
+  const p2Rad = tt && tt.cooling_and_radiators ? tt.cooling_and_radiators : null;
+  const p2Oil = tt && tt.oil_and_conservator ? tt.oil_and_conservator : null;
+
   const coreW = Math.max(100, Number(spec.coreWidth) || 220) * mmToM;
   const yokeH = coreW;
   const baseWindingH = coreW * 2.35;
-  const rawWindowH = Number(spec.windowHeight) > 0 ? Number(spec.windowHeight) * mmToM : (baseWindingH + coreW * 0.45);
+  const mfgWinH = (mfg && mfg.core && Number(mfg.core.window_height_mm) > 0) ? Number(mfg.core.window_height_mm) * mmToM : 0;
+  const rawWindowH = mfgWinH > 0
+    ? mfgWinH
+    : (Number(spec.windowHeight) > 0 ? Number(spec.windowHeight) * mmToM : (baseWindingH + coreW * 0.45));
   const windowH = Math.max(baseWindingH * 1.15, Math.min(rawWindowH, coreW * 3.65));
-  const windingH = Math.min(windowH * 0.84, Math.max(baseWindingH, windowH - coreW * 0.42));
+  const mfgCoilH = (mfg && mfg.lv_winding && mfg.hv_winding)
+    ? Math.max(Number(mfg.lv_winding.axial_height_mm) || 0, Number(mfg.hv_winding.axial_height_mm) || 0) * mmToM
+    : 0;
+  const windingH = (mfgCoilH > coreW * 1.2 && mfgCoilH < windowH * 0.92)
+    ? mfgCoilH
+    : Math.min(windowH * 0.84, Math.max(baseWindingH, windowH - coreW * 0.42));
 
   currentWindingPlan = computeWindingBuildPlan(spec, windingH / mmToM);
   renderWindingBayUI(currentWindingPlan);
@@ -2649,7 +2677,10 @@ function buildTransformer(spec, reframeCamera = false) {
   const hvOuterR = hvInnerR + (currentWindingPlan.hvRadialMm) * mmToM;
 
   const phaseGap = Math.max(coreW * 0.22, lvHvGap * 0.48);
-  const limbSpacing = hvOuterR * 2 + phaseGap;
+  const legacyLimbSpacing = hvOuterR * 2 + phaseGap;
+  const limbSpacing = (p2Tank && Number(p2Tank.limb_pitch_mm) > 0)
+    ? Math.max(hvOuterR * 2 + phaseGap * 0.5, Number(p2Tank.limb_pitch_mm) * mmToM)
+    : legacyLimbSpacing;
 
   const railH = Math.max(0.016, coreW * 0.055), wheelR = Math.max(0.042, coreW * 0.14);
   const wheelCenterY = railH + wheelR, skidBeamH = Math.max(0.036, coreW * 0.13);
@@ -2663,9 +2694,22 @@ function buildTransformer(spec, reframeCamera = false) {
 
   const isEHVPre = hvKv >= 110;
   const neutralDeckBonus = (hasHvNeutral && !isEHVPre) ? coreW * 1.05 : ((hasHvNeutral || hasLvNeutral) ? coreW * 0.72 : (isDualLv ? coreW * 0.55 : 0));
-  const tankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 1.05 + neutralDeckBonus;
-  const tankD = Math.max(hvOuterR * 2 + coreW * 1.15, coreW * 2.35);
-  const tankH = totalCoreH + coreW * 0.68, wallT = Math.max(0.014, coreW * 0.045);
+  const legacyTankW = limbSpacing * 2 + hvOuterR * 2 + coreW * 1.05 + neutralDeckBonus;
+  const legacyTankD = Math.max(hvOuterR * 2 + coreW * 1.15, coreW * 2.35);
+  const legacyTankH = totalCoreH + coreW * 0.68;
+
+  const tankW = (p2Tank && Number(p2Tank.inner_length_mm) > 0)
+    ? Math.max(limbSpacing * 2 + hvOuterR * 2 + coreW * 0.45, Number(p2Tank.inner_length_mm) * mmToM)
+    : legacyTankW;
+  const tankD = (p2Tank && Number(p2Tank.inner_width_mm) > 0)
+    ? Math.max(hvOuterR * 2 + coreW * 0.45, Number(p2Tank.inner_width_mm) * mmToM)
+    : legacyTankD;
+  const tankH = (p2Tank && Number(p2Tank.inner_height_mm) > 0)
+    ? Math.max(totalCoreH + coreW * 0.35, Number(p2Tank.inner_height_mm) * mmToM)
+    : legacyTankH;
+  const wallT = (p2Tank && Number(p2Tank.wall_thk_mm) > 0)
+    ? Math.max(0.008, Number(p2Tank.wall_thk_mm) * mmToM)
+    : Math.max(0.014, coreW * 0.045);
   const coverY = tankBaseY + tankH, bushTopY = coverY + wallT * 1.4;
   const lvZ = tankD * 0.28, hvZ = -tankD * 0.26;
   const ductH = Math.min(tankH * 0.115, Math.max(0.10, coreW * 0.36));
@@ -3216,9 +3260,23 @@ function buildTransformer(spec, reframeCamera = false) {
   }
 
   // 6. Pressed-Steel Radiator Banks, Fans & OFAF/ODAF Oil Pumps
-  const banksPerSide = rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1);
-  const radH = tankH * 0.74, radDepth = Math.max(coreW * 0.7, tankD * 0.36), radZoneSpan = tankD * 0.52, radSpan = radZoneSpan / banksPerSide;
-  const hasFans = cooling.includes('F'), hasOilPump = cooling.startsWith('OF') || cooling.startsWith('OD'), isDirectedOil = cooling.startsWith('OD');
+  const banksPerSide = (p2Rad && typeof p2Rad.num_banks === 'number')
+    ? Math.max(0, Math.min(6, Math.round(p2Rad.num_banks / 2)))
+    : (rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1));
+  const radFinsDraw = (p2Rad && Number(p2Rad.fins_per_bank) > 0)
+    ? Math.max(4, Math.min(18, Math.round(p2Rad.fins_per_bank)))
+    : 7;
+  const radH = (p2Rad && Number(p2Rad.rad_cc_height_mm) > 0)
+    ? Math.min(tankH * 0.88, Math.max(tankH * 0.45, Number(p2Rad.rad_cc_height_mm) * mmToM))
+    : tankH * 0.74;
+  const radDepth = (p2Rad && Number(p2Rad.panel_width_mm) > 0)
+    ? Math.max(0.28, Number(p2Rad.panel_width_mm) * mmToM)
+    : Math.max(coreW * 0.7, tankD * 0.36);
+  const radZoneSpan = tankD * 0.52;
+  const radSpan = banksPerSide > 0 ? (radZoneSpan / banksPerSide) : radZoneSpan;
+  const hasFans = p2Rad ? Boolean(p2Rad.has_fans) : cooling.includes('F');
+  const hasOilPump = cooling.startsWith('OF') || cooling.startsWith('OD');
+  const isDirectedOil = cooling.startsWith('OD');
 
   for (const side of [-1, 1]) {
     const radGrp = side === -1 ? groups.radiatorsLeft : groups.radiatorsRight;
@@ -3245,11 +3303,11 @@ function buildTransformer(spec, reframeCamera = false) {
         tagPart(vGrp, `Radiator Isolation Butterfly Valve (${sideLabel})`, `Bank #${b + 1} ${yOff > 0 ? 'Upper' : 'Lower'} shutoff · Detachable bank maintenance · IS 2026`, 'Cooling');
         radGrp.add(vGrp);
       }
-      for (let f = 0; f < 7; f++) {
-        const finZ = zPos + ((f / 6) - 0.5) * (radSpan * 0.76);
+      for (let f = 0; f < radFinsDraw; f++) {
+        const finZ = zPos + ((f / Math.max(1, radFinsDraw - 1)) - 0.5) * (radSpan * 0.76);
         const fin = addCadMesh(radGrp, new THREE.BoxGeometry(radDepth, radH, Math.max(0.008, radSpan * 0.045)), mats.radSteel);
         fin.position.set(xBase, tankBaseY + tankH * 0.5, finZ);
-        tagPart(fin, `Pressed-Steel Radiator Bank #${b + 1} (${sideLabel})`, `7 Fins · ${Math.round(radDepth * 1000)} × ${Math.round(radH * 1000)} mm · ${cooling}`, 'Cooling');
+        tagPart(fin, `Pressed-Steel Radiator Bank #${b + 1} (${sideLabel})`, `${radFinsDraw} Fins · ${Math.round(radDepth * 1000)} × ${Math.round(radH * 1000)} mm · ${cooling}`, 'Cooling');
       }
       if (hasFans) {
         const fanR = Math.min(radH * 0.24, radSpan * 0.42);
@@ -3278,7 +3336,7 @@ function buildTransformer(spec, reframeCamera = false) {
         tagPart(motor, `Oil Pump Drive Motor #${b + 1} (${sideLabel})`, `${cooling} auxiliary motor`, 'Cooling');
       }
     }
-    if (isDirectedOil) {
+    if (isDirectedOil && banksPerSide > 0) {
       const manifoldY = tankBaseY + tankH * 0.5 - radH * 0.42, manifoldX = side * (tankW * 0.5 + radDepth * 0.28);
       const manifold = addCadMesh(radGrp, new THREE.CylinderGeometry(coreW * 0.08, coreW * 0.08, Math.max(radZoneSpan * 1.02, coreW * 0.5), 16), mats.radSteel, { threshold: 35 });
       manifold.rotation.x = Math.PI / 2; manifold.position.set(manifoldX, manifoldY, -tankD * 0.12);
@@ -3401,10 +3459,16 @@ function buildTransformer(spec, reframeCamera = false) {
     }
   }
   // Enlarged Oil Conservator (~8.5% gross tank volume / ~9–10% net oil) with optional OLTC partition ring
-  const consL = Math.max(tankD * 0.88, coreW * 2.2);
-  const consR = Math.max(0.14, Math.min(tankH * 0.20, Math.sqrt((0.085 * tankW * tankD * tankH) / (Math.PI * consL))));
+  const consL = (p2Oil && Number(p2Oil.conservator_length_mm) > 0)
+    ? Math.max(tankD * 0.55, Math.min(tankD * 1.25, Number(p2Oil.conservator_length_mm) * mmToM))
+    : Math.max(tankD * 0.88, coreW * 2.2);
+  const consR = (p2Oil && Number(p2Oil.conservator_dia_mm) > 0)
+    ? Math.max(0.11, Math.min(tankH * 0.24, Number(p2Oil.conservator_dia_mm) * 0.5 * mmToM))
+    : Math.max(0.14, Math.min(tankH * 0.20, Math.sqrt((0.085 * tankW * tankD * tankH) / (Math.PI * consL))));
   const consX = -(tankW * 0.5 + flangeOverhang + consR * 1.15), consY = bushTopY + tankH * 0.46, consZ = -tankD * 0.08;
-  const consVolL = Math.round(Math.PI * consR * consR * consL * 1000);
+  const consVolL = (p2Oil && Number(p2Oil.conservator_volume_l) > 0)
+    ? Math.round(Number(p2Oil.conservator_volume_l))
+    : Math.round(Math.PI * consR * consR * consL * 1000);
   const consDetail = `Ø ${Math.round(consR * 2000)} × ${Math.round(consL * 1000)} mm (~${consVolL.toLocaleString('en-IN')} L${rating >= 2500 ? ' · Main + OLTC Partition' : ''})`;
   const conservator = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR, consR, consL, 28), mats.tankSolid, { threshold: 35 });
   conservator.rotation.x = Math.PI / 2; conservator.position.set(consX, consY, consZ);
@@ -4447,6 +4511,10 @@ function updateHud(spec) {
     ['Conductor', spec.conductor === 'Al' ? 'Aluminium (Al)' : 'Copper (Cu)'],
     ['Terminals', currentTerminalSummary || '—'],
   ];
+  if (spec.thermal_tank && spec.thermal_tank.oil_and_conservator) {
+    const rad = spec.thermal_tank.cooling_and_radiators;
+    rows.push(['Mfg Sync', `Phase 1+2 · ${rad.num_banks}×${rad.fins_per_bank} fins · ${Math.round(spec.thermal_tank.oil_and_conservator.total_oil_purchase_l).toLocaleString('en-IN')} L`]);
+  }
   if (spec.totalCost) rows.push(['Est. Cost', spec.totalCost]);
   document.getElementById('hudGrid').innerHTML = rows.map(([k, v]) => `<div class="hud-k">${k}</div><div class="hud-v">${v}</div>`).join('');
 }
@@ -4461,7 +4529,7 @@ function syncInputsFromSpec(spec) {
 }
 
 function readSpecFromInputs() {
-  const next = { ...activeSpec };
+  const next = { ...activeSpec, manufacturing: null, thermal_tank: null };
   for (const key of INPUT_KEYS) {
     const el = document.getElementById(`p_${key}`);
     if (el) next[key] = el.type === 'number' ? parseFloat(el.value) || 0 : el.value;
@@ -4484,7 +4552,7 @@ document.querySelectorAll('[data-preset]').forEach((btn) => {
     if (!PRESETS[key]) return;
     document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    applyExternalSpec(PRESETS[key]);
+    applyExternalSpec({ ...PRESETS[key], manufacturing: null, thermal_tank: null });
   });
 });
 

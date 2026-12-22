@@ -124,6 +124,8 @@
     #submitBtn:hover { opacity: .92; }
     #submitBtn:disabled { opacity: .55; cursor: not-allowed; }
 
+    .toolbar-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+
     .download-btn {
       display: inline-flex;
       align-items: center;
@@ -140,6 +142,8 @@
     }
     .download-btn:hover { background: #15803d; }
     .download-btn:disabled { opacity: .55; cursor: not-allowed; }
+    .download-btn.dxf { background: #2563eb; }
+    .download-btn.dxf:hover { background: #1d4ed8; }
 
     .status-note { font-size: .74rem; color: #1a6bb5; margin-top: .45rem; min-height: 1em; }
 
@@ -336,6 +340,63 @@
       color: #0f3460;
     }
 
+    .status-badge {
+      display: inline-block;
+      padding: .15rem .55rem;
+      border-radius: 999px;
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .3px;
+    }
+    .status-badge.pass { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .status-badge.review { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+
+    .mfg-split {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: .85rem;
+      align-items: start;
+      margin-top: .5rem;
+    }
+    @media (max-width: 760px) { .mfg-split { grid-template-columns: 1fr; } }
+
+    .bom-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .76rem;
+      border: 1px solid #cbd5e1;
+    }
+    .bom-table th {
+      background: #f0f4f9;
+      color: #0f3460;
+      font-weight: 700;
+      padding: .38rem .5rem;
+      border: 1px solid #d8e1ec;
+      text-align: left;
+    }
+    .bom-table td {
+      padding: .34rem .5rem;
+      border: 1px solid #d8e1ec;
+      color: #1e293b;
+    }
+    .bom-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .bom-table .ctr { text-align: center; }
+    .bom-table tr.sub-row td { background: #f8fafc; font-weight: 700; color: #0f3460; }
+    .bom-table tr.tot-row td { background: #0f3460; color: #fff; font-weight: 800; }
+
+    .flag-box {
+      display: none;
+      background: #fff8e1;
+      border-left: 4px solid #f59e0b;
+      border-radius: 6px;
+      padding: .7rem .9rem;
+      margin-top: .85rem;
+      font-size: .78rem;
+      color: #78350f;
+    }
+    .flag-box ul { margin: .35rem 0 0 1.15rem; }
+    .flag-box li { margin-bottom: .15rem; }
+
     #warningBox {
       display: none;
       background: #fff8e1;
@@ -404,7 +465,7 @@
   </svg>
   <div>
     <h1>Optimus Prime - Transformer Design Predictor</h1>
-    <p>MLP + XGBoost Hybrid v4.4 · Instant Engineering Spec Sheet, Interactive 3D CAD &amp; Downloadable 2-Page PDF</p>
+    <p>MLP + XGBoost Hybrid v4.4 · Manufacturing Active Part, Tank/Cooling BOM, Interactive 3D CAD, 3-Page PDF &amp; AutoCAD DXF</p>
   </div>
 </header>
 
@@ -423,7 +484,7 @@
     </div>
 
     <div class="card" style="margin-top:1rem">
-      <h2>Document Header (For PDF)</h2>
+      <h2>Document Header (For PDF &amp; DXF)</h2>
       <div class="form-grid">
         <div class="field">
           <label>Plant / Subtitle (Optional)</label>
@@ -581,28 +642,33 @@
     </div>
   </div>
 
-  <!-- ── RIGHT: PDF-Style Design Sheet & 3D CAD View ── -->
+  <!-- ── RIGHT: PDF-Style Design Sheet, Manufacturing Tabs & 3D CAD View ── -->
   <div>
     <div class="card" id="placeholderCard">
-      <h2>Design Sheet &amp; 3D CAD Preview</h2>
+      <h2>Design Sheet, Manufacturing BOM &amp; 3D CAD Preview</h2>
       <div style="text-align:center;padding:4rem 1rem;color:#94a3b8">
-        <p style="font-size:.95rem">Select a preset or enter transformer specifications on the left<br>and click <strong>Generate Design Sheet &amp; Cost</strong> to inspect the spec sheet, interactive 3D CAD model, and 2-page PDF.</p>
+        <p style="font-size:.95rem">Select a preset or enter transformer specifications on the left<br>and click <strong>Generate Design Sheet &amp; Cost</strong> to inspect the spec sheet, Phase 1/2 manufacturing BOM, interactive 3D CAD model, 3-page PDF, and AutoCAD DXF.</p>
       </div>
     </div>
 
     <div id="spinner">
       <div class="spinner-ring"></div>
-      <p style="margin-top:.8rem;font-size:.85rem;color:#64748b">Generating transformer design sheet &amp; 3D model…</p>
+      <p style="margin-top:.8rem;font-size:.85rem;color:#64748b">Generating transformer design sheet, manufacturing BOM &amp; 3D model…</p>
     </div>
 
     <div id="results">
       <div class="sheet-toolbar">
         <h3>Generated Design Output (v4.4)</h3>
-        <button class="download-btn" id="downloadPdfBtn" onclick="downloadPdf()">⬇ Download PDF Design Sheet</button>
+        <div class="toolbar-actions">
+          <button class="download-btn" id="downloadPdfBtn" onclick="downloadPdf()">⬇ Download PDF (3-Page)</button>
+          <button class="download-btn dxf" id="downloadDxfBtn" onclick="downloadDxf()">📐 Download AutoCAD DXF</button>
+        </div>
       </div>
 
       <div class="view-tabs">
         <button type="button" class="tab-btn active" id="tabSheetBtn" onclick="switchView('sheet')">📄 Design Sheet</button>
+        <button type="button" class="tab-btn" id="tabMfgBtn" onclick="switchView('mfg')">⚙️ Active Part (Phase 1)</button>
+        <button type="button" class="tab-btn" id="tabThermalBtn" onclick="switchView('thermal')">🛡️ Tank, Cooling &amp; BOM (Phase 2)</button>
         <button type="button" class="tab-btn" id="tab3dBtn" onclick="switchView('3d')">🧊 Interactive 3D CAD</button>
       </div>
 
@@ -669,6 +735,22 @@
         </div>
       </div>
 
+      <div id="mfgPane" style="display:none">
+        <div class="design-sheet">
+          <div class="sheet-body" id="mfgPaneBody">
+            <p style="color:#64748b;font-size:.84rem">Generate a design to view Phase 1 active-part manufacturing details.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="thermalPane" style="display:none">
+        <div class="design-sheet">
+          <div class="sheet-body" id="thermalPaneBody">
+            <p style="color:#64748b;font-size:.84rem">Generate a design to view Phase 2 tank, cooling, oil sizing, and full BOM.</p>
+          </div>
+        </div>
+      </div>
+
       <div id="viewer3dPane">
         <button type="button" id="cadMaxBtn" onclick="toggle3dMaximize()" title="Maximize 3D CAD" aria-label="Maximize 3D CAD">
           <svg id="cadMaxIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -678,7 +760,7 @@
             <line x1="3" y1="21" x2="10" y2="14"></line>
           </svg>
         </button>
-        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.7" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
+        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.9.17" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
       </div>
     </div>
   </div>
@@ -690,6 +772,15 @@
 const BRAND_TITLE = 'Optimus Prime - Transformer Design Predictor';
 let lastPayload = null;
 let latest3dParams = null;
+let lastPredictData = null;
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 let PRESETS = {
   '200kva': {
@@ -940,10 +1031,19 @@ function switchView(mode) {
   const is3d = mode === '3d';
   if (!is3d && is3dMaximized) toggle3dMaximize(false);
 
-  document.getElementById('sheetPane').style.display = is3d ? 'none' : 'block';
-  document.getElementById('viewer3dPane').style.display = is3d ? 'block' : 'none';
-  document.getElementById('tabSheetBtn').classList.toggle('active', !is3d);
-  document.getElementById('tab3dBtn').classList.toggle('active', is3d);
+  const panes = {
+    sheet: ['sheetPane', 'tabSheetBtn'],
+    mfg: ['mfgPane', 'tabMfgBtn'],
+    thermal: ['thermalPane', 'tabThermalBtn'],
+    '3d': ['viewer3dPane', 'tab3dBtn'],
+  };
+  for (const [key, [paneId, btnId]] of Object.entries(panes)) {
+    const active = mode === key;
+    const paneEl = document.getElementById(paneId);
+    const btnEl = document.getElementById(btnId);
+    if (paneEl) paneEl.style.display = active ? 'block' : 'none';
+    if (btnEl) btnEl.classList.toggle('active', active);
+  }
 
   if (is3d) {
     if (latest3dParams) pushTo3dViewer(latest3dParams);
@@ -963,6 +1063,237 @@ window.addEventListener('message', (event) => {
 document.getElementById('viewer3dFrame').addEventListener('load', () => {
   if (latest3dParams) pushTo3dViewer(latest3dParams);
 });
+
+function renderManufacturingPane(data) {
+  const body = document.getElementById('mfgPaneBody');
+  const mfg = data.manufacturing;
+  if (!mfg) {
+    body.innerHTML = '<p style="color:#64748b;font-size:.84rem">Active-part manufacturing details were not returned by the server.</p>';
+    return;
+  }
+
+  const { core, lv_winding: lv, hv_winding: hv, clearances_mm: clr, verification: v, active_part_bom: abom } = mfg;
+  const badgeCls = v.status === 'PASS' ? 'pass' : 'review';
+
+  const pktRows = (core.packets || []).map(p => `
+    <tr>
+      <td class="ctr">#${p.step}</td>
+      <td class="num">${Number(p.slit_width_mm).toFixed(1)}</td>
+      <td class="num">${Number(p.stack_thickness_mm).toFixed(1)}</td>
+      <td class="num">${Number(p.gross_area_mm2).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
+    </tr>
+  `).join('');
+
+  const bomRows = (abom.items || []).map(it => `
+    <tr>
+      <td>${escapeHtml(it.item)}</td>
+      <td class="num">${Number(it.qty).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+      <td class="ctr">${escapeHtml(it.unit)}</td>
+      <td class="num">₹ ${Number(it.rate_inr).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+      <td class="num">${formatINR(it.cost_inr)}</td>
+    </tr>
+  `).join('');
+
+  const flagsHtml = (v.flags && v.flags.length > 0)
+    ? `<div class="flag-box" style="display:block"><strong>⚠ Active-Part Physics Review Flags:</strong><ul>${v.flags.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>`
+    : '';
+
+  body.innerHTML = `
+    <div class="sheet-sec">1. Stepped CRGO Core Schedule &amp; Physics Verification</div>
+    <div class="mfg-split">
+      <div class="summary-strip-wrap">
+        <table class="bom-table">
+          <thead>
+            <tr><th class="ctr">Step</th><th class="num">Slit W (mm)</th><th class="num">Stack T (mm)</th><th class="num">Gross (mm²)</th></tr>
+          </thead>
+          <tbody>${pktRows}</tbody>
+        </table>
+      </div>
+      <table class="kv-table">
+        <tr><td class="k">Core Dia / Steps</td><td class="v">${core.circumscribing_dia_mm} mm (${core.step_count}-step ${escapeHtml(core.grade)})</td></tr>
+        <tr><td class="k">Net Core Area / Fill</td><td class="v">${core.net_core_area_cm2} cm² (fill ${core.circle_fill_factor})</td></tr>
+        <tr><td class="k">Window (H × W) / Pitch</td><td class="v">${core.window_height_mm} × ${core.window_width_mm} mm · Pitch ${core.limb_pitch_mm} mm</td></tr>
+        <tr><td class="k">CRGO Core Weight</td><td class="v">${Number(core.weight_kg).toLocaleString('en-IN')} kg</td></tr>
+        <tr><td class="k">Calc. NLL vs. Guar.</td><td class="v">${Number(v.calc_no_load_loss_w).toLocaleString('en-IN')} W vs ${Number(v.guaranteed_nll_w).toLocaleString('en-IN')} W (${v.nll_deviation_pct >= 0 ? '+' : ''}${v.nll_deviation_pct}%)</td></tr>
+        <tr><td class="k">Calc. LL vs. Guar.</td><td class="v">${Number(v.calc_load_loss_w).toLocaleString('en-IN')} W vs ${Number(v.guaranteed_ll_w).toLocaleString('en-IN')} W (${v.ll_deviation_pct >= 0 ? '+' : ''}${v.ll_deviation_pct}%)</td></tr>
+        <tr><td class="k">Impedance (%R / %X / %Z)</td><td class="v">${v.calc_pct_r}% / ${v.calc_pct_x}% / <strong>${v.calc_pct_z}%</strong> (Target ${v.target_pct_z}%, ${v.z_deviation_pct >= 0 ? '+' : ''}${v.z_deviation_pct}%)</td></tr>
+        <tr><td class="k">Physics Check Status</td><td class="v"><span class="status-badge ${badgeCls}">${escapeHtml(v.status)}</span></td></tr>
+      </table>
+    </div>
+
+    <div class="sheet-sec">2. LV &amp; HV Winding Manufacturing Build</div>
+    <div class="summary-strip-wrap">
+      <table class="bom-table">
+        <thead>
+          <tr>
+            <th>Winding</th><th>Type</th><th class="ctr">Bare (mm)</th><th class="ctr">Insulated (mm)</th>
+            <th class="num">Turns</th><th class="ctr">Layers × TPL</th><th class="num">Height (mm)</th>
+            <th class="ctr">ID / OD (mm)</th><th class="num">MTL (mm)</th><th class="num">R75 (Ω)</th><th class="num">Weight (kg)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>LV (${escapeHtml(lv.conductor)})</strong></td>
+            <td>Strip</td>
+            <td class="ctr">${lv.bare_width_mm} × ${lv.bare_thickness_mm}</td>
+            <td class="ctr">${lv.insulated_width_mm} × ${lv.insulated_thickness_mm}</td>
+            <td class="num">${lv.turns}</td>
+            <td class="ctr">${lv.layers} × ${lv.turns_per_layer}</td>
+            <td class="num">${lv.axial_height_mm}</td>
+            <td class="ctr">${lv.id_mm} / ${lv.od_mm}</td>
+            <td class="num">${lv.mtl_mm}</td>
+            <td class="num">${lv.resistance_75c_ohm}</td>
+            <td class="num"><strong>${Number(lv.weight_kg).toLocaleString('en-IN')}</strong></td>
+          </tr>
+          <tr>
+            <td><strong>HV (${escapeHtml(hv.conductor)})</strong></td>
+            <td>${escapeHtml(hv.conductor_type)}</td>
+            <td class="ctr">${hv.bare_width_mm} × ${hv.bare_thickness_mm}</td>
+            <td class="ctr">${hv.insulated_width_mm} × ${hv.insulated_thickness_mm}</td>
+            <td class="num">${hv.turns}</td>
+            <td class="ctr">${hv.layers} × ${hv.turns_per_layer}</td>
+            <td class="num">${hv.axial_height_mm}</td>
+            <td class="ctr">${hv.id_mm} / ${hv.od_mm}</td>
+            <td class="num">${hv.mtl_mm}</td>
+            <td class="num">${hv.resistance_75c_ohm}</td>
+            <td class="num"><strong>${Number(hv.weight_kg).toLocaleString('en-IN')}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sheet-sec">3. Internal Winding Clearances &amp; Active-Part BOM</div>
+    <table class="kv-table" style="margin-bottom:.65rem">
+      <tr>
+        <td class="k">Core → LV</td><td class="v">${clr.core_to_lv} mm</td>
+        <td class="k">LV → HV Gap</td><td class="v">${clr.lv_to_hv} mm</td>
+        <td class="k">Phase → Phase</td><td class="v">${clr.phase_to_phase} mm</td>
+        <td class="k">End → Yoke</td><td class="v">${clr.end_to_yoke} mm</td>
+      </tr>
+    </table>
+    <div class="summary-strip-wrap">
+      <table class="bom-table">
+        <thead>
+          <tr><th>Active-Part Material</th><th class="num">Qty</th><th class="ctr">Unit</th><th class="num">Unit Rate</th><th class="num">Est. Cost</th></tr>
+        </thead>
+        <tbody>
+          ${bomRows}
+          <tr class="tot-row">
+            <td>Total Active-Part Material</td>
+            <td class="num">${Number(abom.total_active_weight_kg).toLocaleString('en-IN')}</td>
+            <td class="ctr">kg</td><td></td>
+            <td class="num">${formatINR(abom.total_active_material_cost_inr)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    ${flagsHtml}
+  `;
+}
+
+function renderThermalPane(data) {
+  const body = document.getElementById('thermalPaneBody');
+  const tt = data.thermal_tank;
+  if (!tt) {
+    body.innerHTML = '<p style="color:#64748b;font-size:.84rem">Tank, cooling &amp; full BOM details were not returned by the server.</p>';
+    return;
+  }
+
+  const { bil_clearances_mm: bil, tank: tk, cooling_and_radiators: rad, oil_and_conservator: oil, weights_summary_kg: wt, full_material_bom: bom } = tt;
+  const badgeCls = tt.status === 'PASS' ? 'pass' : 'review';
+
+  const bomRows = (bom.items || []).map(it => `
+    <tr>
+      <td>${escapeHtml(it.item)}</td>
+      <td class="num">${typeof it.qty === 'number' ? it.qty.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : escapeHtml(it.qty)}</td>
+      <td class="ctr">${escapeHtml(it.unit)}</td>
+      <td class="num">₹ ${Number(it.rate_inr).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+      <td class="num">${formatINR(it.cost_inr)}</td>
+    </tr>
+  `).join('');
+
+  const mlRows = bom.ml_predicted_total_cost_inr != null ? `
+    <tr class="sub-row">
+      <td colspan="4">ML Predicted Total Cost (Hybrid v4.4)</td>
+      <td class="num">${formatINR(bom.ml_predicted_total_cost_inr)}</td>
+    </tr>
+    <tr class="sub-row">
+      <td colspan="4">Margin / Labor / Overheads / Variance (ML − BOM)</td>
+      <td class="num">${formatINR(bom.delta_vs_ml_inr)} (${bom.delta_vs_ml_pct >= 0 ? '+' : ''}${bom.delta_vs_ml_pct}%)</td>
+    </tr>
+  ` : '';
+
+  const flagsHtml = (tt.flags && tt.flags.length > 0)
+    ? `<div class="flag-box" style="display:block"><strong>⚠ Tank &amp; Thermal Review Flags:</strong><ul>${tt.flags.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>`
+    : '';
+
+  body.innerHTML = `
+    <div class="sheet-sec">1. Tank Fabrication Dimensions &amp; BIL Clearances</div>
+    <table class="kv-table">
+      <tr>
+        <td class="k">Tank Inner (L×W×H)</td><td class="v">${tk.inner_length_mm} × ${tk.inner_width_mm} × ${tk.inner_height_mm} mm</td>
+        <td class="k">Plate Thk (W / B / C)</td><td class="v">${tk.wall_thk_mm} / ${tk.bottom_thk_mm} / ${tk.cover_thk_mm} mm</td>
+        <td class="k">Cover (L × W)</td><td class="v">${tk.cover_outer_length_mm} × ${tk.cover_outer_width_mm} mm</td>
+      </tr>
+      <tr>
+        <td class="k">Flange (W × Thk)</td><td class="v">${tk.flange_width_mm} × ${tk.flange_thk_mm} mm</td>
+        <td class="k">Limb Pitch</td><td class="v">${tk.limb_pitch_mm} mm</td>
+        <td class="k">Neutrals (HV / LV)</td><td class="v">${tk.has_hv_neutral ? 'Yes (1N)' : 'No'} / ${tk.has_lv_neutral ? 'Yes (2N)' : 'No'}</td>
+      </tr>
+      <tr>
+        <td class="k">Matched BIL Tier</td><td class="v">${bil.matched_bil_tier_kv} kV</td>
+        <td class="k">Oil Clr (Wall/Ph/Yk)</td><td class="v">${bil.hv_to_tank_wall_oil_mm} / ${bil.hv_phase_to_phase_oil_mm} / ${bil.hv_to_yoke_oil_mm} mm</td>
+        <td class="k">Air Clr (Ph-E / Ph-Ph)</td><td class="v">${bil.air_phase_to_earth_mm} / ${bil.air_phase_to_phase_mm} mm</td>
+      </tr>
+      <tr>
+        <td class="k">MS Tank Steel</td><td class="v">${Number(tk.tank_with_structurals_kg).toLocaleString('en-IN')} kg (+ ${tk.conservator_steel_kg} kg cons.)</td>
+        <td class="k">Total MS Steel</td><td class="v">${Number(tk.total_ms_steel_kg).toLocaleString('en-IN')} kg</td>
+        <td class="k">Thermal Check</td><td class="v"><span class="status-badge ${badgeCls}">${escapeHtml(tt.status)}</span></td>
+      </tr>
+    </table>
+
+    <div class="sheet-sec">2. Pressed-Steel Radiators, Oil &amp; Conservator Sizing</div>
+    <table class="kv-table">
+      <tr>
+        <td class="k">Radiator Banks</td><td class="v">${rad.num_banks} banks × ${rad.fins_per_bank} fins (${rad.total_fins} total)</td>
+        <td class="k">Fin Size (W × C-C)</td><td class="v">${rad.panel_width_mm} × ${rad.rad_cc_height_mm} mm</td>
+        <td class="k">Cooling Fans</td><td class="v">${rad.has_fans ? `${rad.fan_count} × Ø${rad.fan_dia_mm} mm` : 'None (ONAN)'}</td>
+      </tr>
+      <tr>
+        <td class="k">Design Loss / Cap.</td><td class="v">${Number(rad.design_loss_basis_w).toLocaleString('en-IN')} / ${Number(rad.total_cooling_capacity_w).toLocaleString('en-IN')} W</td>
+        <td class="k">Est. Top-Oil Rise</td><td class="v">${rad.est_top_oil_rise_c} °C (limit ${rad.top_oil_rise_limit_c} °C)</td>
+        <td class="k">Radiator Steel</td><td class="v">${Number(rad.radiator_weight_kg).toLocaleString('en-IN')} kg</td>
+      </tr>
+      <tr>
+        <td class="k">Oil (Tank + Rad.)</td><td class="v">${Number(oil.main_tank_oil_l).toLocaleString('en-IN')} + ${Number(oil.radiator_oil_l).toLocaleString('en-IN')} L</td>
+        <td class="k">Conservator (Ø × L)</td><td class="v">Ø${oil.conservator_dia_mm} × ${oil.conservator_length_mm} mm (${oil.conservator_volume_l} L)</td>
+        <td class="k">Purchase Oil Qty</td><td class="v"><strong>${Number(oil.total_oil_purchase_l).toLocaleString('en-IN')} L</strong> (${Number(oil.approx_oil_weight_kg).toLocaleString('en-IN')} kg)</td>
+      </tr>
+      <tr>
+        <td class="k">Active Part Wt</td><td class="v">${Number(wt.active_part_kg).toLocaleString('en-IN')} kg</td>
+        <td class="k">Tank + Rad + Oil</td><td class="v">${Number(wt.ms_tank_and_conservator_kg + wt.ps_radiators_kg + wt.oil_kg).toLocaleString('en-IN')} kg</td>
+        <td class="k">Approx. Filled Wt</td><td class="v"><strong>${Number(wt.total_approx_filled_weight_kg).toLocaleString('en-IN')} kg</strong> (${(wt.total_approx_filled_weight_kg / 1000).toFixed(2)} t)</td>
+      </tr>
+    </table>
+
+    <div class="sheet-sec">3. Full Bottom-Up Itemized Material BOM (Phase 1 + Phase 2)</div>
+    <div class="summary-strip-wrap">
+      <table class="bom-table">
+        <thead>
+          <tr><th>Material / Component</th><th class="num">Qty</th><th class="ctr">Unit</th><th class="num">Unit Rate</th><th class="num">Est. Cost</th></tr>
+        </thead>
+        <tbody>
+          ${bomRows}
+          <tr class="sub-row"><td colspan="4">Subtotal — Active Part (Core + Windings + Insulation)</td><td class="num">${formatINR(bom.active_part_material_cost_inr)}</td></tr>
+          <tr class="sub-row"><td colspan="4">Subtotal — Tank, Oil, Radiators &amp; Sundries</td><td class="num">${formatINR(bom.tank_oil_cooling_cost_inr)}</td></tr>
+          <tr class="tot-row"><td colspan="4">TOTAL BOTTOM-UP MATERIAL BOM COST</td><td class="num">${formatINR(bom.total_material_cost_inr)}</td></tr>
+          ${mlRows}
+        </tbody>
+      </table>
+    </div>
+    ${flagsHtml}
+  `;
+}
 
 function renderResults(data, reqPayload) {
   const { spec, hybrid, mlp, meta, warnings } = data;
@@ -985,8 +1316,8 @@ function renderResults(data, reqPayload) {
 
   document.getElementById('specTable').innerHTML = `
     <tr>
-      <td class="k">Customer</td><td class="v">${reqPayload.Customer || 'Standard'}</td>
-      <td class="k">Work Order</td><td class="v">${reqPayload.Work_Order || 'DRAFT'}</td>
+      <td class="k">Customer</td><td class="v">${escapeHtml(reqPayload.Customer || 'Standard')}</td>
+      <td class="k">Work Order</td><td class="v">${escapeHtml(reqPayload.Work_Order || 'DRAFT')}</td>
       <td class="k">Date</td><td class="v">${today}</td>
     </tr>
     <tr>
@@ -995,8 +1326,8 @@ function renderResults(data, reqPayload) {
       <td class="k">Standard BIL</td><td class="v">${spec.Standard_BIL} kV</td>
     </tr>
     <tr>
-      <td class="k">Vector Group</td><td class="v">${spec.Vector_Group} (${meta.hv_conn}/${meta.lv_conn})</td>
-      <td class="k">Cooling / Freq</td><td class="v">${spec.Cooling_Type} / ${spec.Frequency} Hz</td>
+      <td class="k">Vector Group</td><td class="v">${escapeHtml(spec.Vector_Group)} (${meta.hv_conn}/${meta.lv_conn})</td>
+      <td class="k">Cooling / Freq</td><td class="v">${escapeHtml(spec.Cooling_Type)} / ${spec.Frequency} Hz</td>
       <td class="k">% Impedance</td><td class="v">${spec.Target_Pct_Impedance} %</td>
     </tr>
     <tr>
@@ -1023,7 +1354,7 @@ function renderResults(data, reqPayload) {
       <td class="k">LV–HV Gap</td><td class="v">${hybrid.LV_to_HV_Gap.display} mm</td>
     </tr>
     <tr>
-      <td class="k">Core Grade</td><td class="v">${spec.Core_Grade} (SF ${meta.stacking_factor})</td>
+      <td class="k">Core Grade</td><td class="v">${escapeHtml(spec.Core_Grade)} (SF ${meta.stacking_factor})</td>
       <td class="k">LV Cond. Area / J</td><td class="v">${meta.lv_conductor_area_mm2} mm² · ${meta.lv_current_density_a_mm2} A/mm²</td>
       <td class="k">LV Edge Strip</td><td class="v">${hybrid.LV_Edge_Strip.display} mm</td>
     </tr>
@@ -1038,7 +1369,7 @@ function renderResults(data, reqPayload) {
     <tr>
       <td class="k">Load Loss (LL)</td><td class="v">${spec.Load_Loss.toLocaleString('en-IN')} W</td>
       <td class="k">50% Total Losses</td><td class="v">${meta.total_loss_50_w.toLocaleString('en-IN')} W</td>
-      <td class="k">Cost Model</td><td class="v">${meta.cost_source}</td>
+      <td class="k">Cost Model</td><td class="v">${escapeHtml(meta.cost_source)}</td>
     </tr>
   `;
 
@@ -1085,19 +1416,26 @@ function renderResults(data, reqPayload) {
   const wBox = document.getElementById('warningBox');
   const wList = document.getElementById('warningList');
   if (warnings && warnings.length > 0) {
-    wList.innerHTML = warnings.map(w => `<li>${w}</li>`).join('');
+    wList.innerHTML = warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('');
     wBox.style.display = 'block';
   } else {
     wBox.style.display = 'none';
   }
 
+  lastPredictData = data;
+  renderManufacturingPane(data);
+  renderThermalPane(data);
+
   document.getElementById('placeholderCard').style.display = 'none';
   document.getElementById('spinner').style.display = 'none';
   document.getElementById('results').style.display = 'block';
 
-  // Push live v4.4 hybrid dimensions to the 3D CAD viewer
+  const p1WinH = data.manufacturing && data.manufacturing.core ? data.manufacturing.core.window_height_mm : null;
+
+  // Push live v4.4 hybrid + Phase 1/2 manufacturing dimensions to the 3D CAD viewer & DXF exporter
   pushTo3dViewer({
     workOrder: reqPayload.Work_Order || 'DRAFT',
+    customer: reqPayload.Customer || 'Standard Customer',
     rating: spec.Rating,
     hvVolt: spec.HV_Line_Voltage,
     lvVolt: spec.LV_Line_Voltage,
@@ -1108,7 +1446,7 @@ function renderResults(data, reqPayload) {
     coreGrade: spec.Core_Grade,
     coreWidth: hybrid.Core_Width.value,
     stackingFactor: meta.stacking_factor || 0.95,
-          windowHeight: (spec.Window_Height_min && spec.Window_Height_max) ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2): null,
+    windowHeight: p1WinH || ((spec.Window_Height_min && spec.Window_Height_max) ? Math.round((spec.Window_Height_min + spec.Window_Height_max) / 2) : null),
     fluxDensity: hybrid.Flux_Density.value,
     lvTurns: meta.lv_turns_rounded,
     hvTurns: meta.hv_turns_derived,
@@ -1118,6 +1456,8 @@ function renderResults(data, reqPayload) {
     lvHvGap: hybrid.LV_to_HV_Gap.value,
     lvEdgeStrip: hybrid.LV_Edge_Strip.value,
     totalCost: formatINR(hCost),
+    manufacturing: data.manufacturing || null,
+    thermal_tank: data.thermal_tank || null,
   });
 }
 
@@ -1193,6 +1533,44 @@ async function downloadPdf() {
     URL.revokeObjectURL(url);
   } catch (e) {
     alert(`PDF download failed: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+}
+
+async function downloadDxf() {
+  if (!latest3dParams) return;
+  const btn = document.getElementById('downloadDxfBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Preparing DXF…';
+
+  try {
+    const res = await fetch('/export-dxf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(latest3dParams),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : `Optimus_Prime_Tank_GA_${Math.round(latest3dParams.rating || 0)}kVA.dxf`;
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert(`DXF download failed: ${e.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = origText;

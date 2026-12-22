@@ -12,7 +12,9 @@ Endpoints:
   GET      /priors      -> Dataset-verified presets & rating-curve anchors
   GET      /defaults    -> Log-interpolated geometry bounds for any kVA
   POST     /predict     -> Hybrid MLP + XGBoost prediction + derived engineering sheet fields
-  POST     /export-pdf  -> Generates & downloads the 2-page A4 Transformer Design Sheet PDF
+  POST     /export-pdf      -> Generates & downloads the 3-page A4 Transformer Design Sheet & BOM PDF
+  POST     /export-dxf      -> Generates & downloads the AutoCAD GA & CNC Tank Cutout DXF
+  POST     /export-dxf-full -> Runs ML + Phase 1 + Phase 2 and downloads the fabrication DXF
 """
 
 import json
@@ -35,7 +37,9 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, StreamingResponse
 from dxf_export import build_transformer_dxf
+from manufacturing_engine import compute_active_part_manufacturing
 from pdf_report import BRAND_TITLE, build_design_sheet_pdf
+from thermal_tank_engine import compute_thermal_and_tank
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 warnings.filterwarnings("ignore")
@@ -940,6 +944,8 @@ class DxfExportSpec(BaseModel):
     window_height: Optional[float] = Field(
         None, gt=0, validation_alias=AliasChoices("windowHeight", "Window_Height", "Window_Height_max")
     )
+    manufacturing: Optional[dict[str, Any]] = Field(None)
+    thermal_tank: Optional[dict[str, Any]] = Field(None)
 
 
 def _ensure_ready() -> None:
@@ -1039,12 +1045,17 @@ def predict(spec: TransformerSpec):
             formatted_hybrid[col] = {"value": round(h, 3), "display": f"{h:.3f}", "unit": unit}
             formatted_mlp[col] = {"value": round(m, 3), "display": f"{m:.3f}", "unit": unit}
 
+    manufacturing = compute_active_part_manufacturing(row_dict, hybrid_out, meta)
+    thermal_tank = compute_thermal_and_tank(row_dict, hybrid_out, meta, manufacturing)
+
     return {
         "spec": row_dict,
         "hybrid": formatted_hybrid,
         "mlp": formatted_mlp,
         "warnings": warnings_out,
         "meta": meta,
+        "manufacturing": manufacturing,
+        "thermal_tank": thermal_tank,
     }
 
 
@@ -1053,6 +1064,8 @@ def export_pdf(spec: TransformerSpec):
     _ensure_ready()
     try:
         row_dict, mlp_out, hybrid_out, meta, warnings_out = _prepare_row_and_predict(spec)
+        manufacturing = compute_active_part_manufacturing(row_dict, hybrid_out, meta)
+        thermal_tank = compute_thermal_and_tank(row_dict, hybrid_out, meta, manufacturing)
         project_info = {
             "customer": (spec.Customer or "Standard Customer").strip(),
             "work_order": (spec.Work_Order or "DRAFT-EST").strip(),
@@ -1066,6 +1079,8 @@ def export_pdf(spec: TransformerSpec):
             meta=meta,
             warnings_out=warnings_out,
             project_info=project_info,
+            manufacturing=manufacturing,
+            thermal_tank=thermal_tank,
         )
     except HTTPException:
         raise
@@ -1088,13 +1103,55 @@ def export_pdf(spec: TransformerSpec):
 def export_dxf(payload: DxfExportSpec):
     """Generates & downloads a multi-layer AutoCAD GA & CNC Tank Cutout DXF."""
     try:
-        dxf_bytes = build_transformer_dxf(payload.model_dump())
+        dxf_bytes = build_transformer_dxf(
+            payload.model_dump(exclude={"manufacturing", "thermal_tank"}),
+            manufacturing=payload.manufacturing,
+            thermal_tank=payload.thermal_tank,
+        )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"DXF generation failed: {exc}")
 
     safe_wo = re.sub(r"[^A-Za-z0-9_-]+", "_", payload.work_order or "DRAFT")
     rating_val = int(round(payload.rating))
     filename = f"Optimus_Prime_Tank_GA_{rating_val}kVA_{safe_wo}.dxf"
+
+    return StreamingResponse(
+        BytesIO(dxf_bytes),
+        media_type="application/dxf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/export-dxf-full")
+def export_dxf_full(spec: TransformerSpec):
+    """Runs ML prediction + Phase 1 + Phase 2 and downloads the fabrication DXF."""
+    _ensure_ready()
+    try:
+        row_dict, _, hybrid_out, meta, _ = _prepare_row_and_predict(spec)
+        manufacturing = compute_active_part_manufacturing(row_dict, hybrid_out, meta)
+        thermal_tank = compute_thermal_and_tank(row_dict, hybrid_out, meta, manufacturing)
+        dxf_spec = {
+            **row_dict,
+            "Core_Width": hybrid_out["Core_Width"],
+            "LV_Thickness": hybrid_out["LV_Thickness"],
+            "HV_Width_Dia": hybrid_out["HV_Width_Dia"],
+            "LV_to_HV_Gap": hybrid_out["LV_to_HV_Gap"],
+            "Work_Order": (spec.Work_Order or "DRAFT-EST").strip(),
+            "Customer": (spec.Customer or "Standard Customer").strip(),
+        }
+        dxf_bytes = build_transformer_dxf(
+            dxf_spec,
+            manufacturing=manufacturing,
+            thermal_tank=thermal_tank,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Full DXF generation failed: {exc}")
+
+    safe_wo = re.sub(r"[^A-Za-z0-9_-]+", "_", (spec.Work_Order or "DRAFT-EST").strip())
+    rating_val = int(round(row_dict["Rating"]))
+    filename = f"Optimus_Prime_Mfg_GA_{rating_val}kVA_{safe_wo}.dxf"
 
     return StreamingResponse(
         BytesIO(dxf_bytes),
