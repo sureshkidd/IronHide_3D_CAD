@@ -496,14 +496,34 @@ def build_transformer_dxf(
         draw_rect(nx - n_td * 0.28, cover_top_y + lv_bush_h * 0.18, n_td * 0.56, lv_bush_h * 0.68, "BUSHINGS")
 
     cons_r = d["cons_dia"] * 0.5
-    cons_x0 = -tw_out * 0.48
-    cons_y_center = cover_top_y + max(hv_bush_h * 0.55, cons_r + 180.0)
+    cons_gap_x = max(120.0, d["core_dia"] * 0.35)
+    # Cantilever conservator cleanly to the left (-X) of the tank cover & 1U HV bushing
+    cons_x_right = min(-cw * 0.5 - cons_gap_x, limb_xs[0] - hv_td * 0.5 - cons_gap_x)
+    cons_x0 = cons_x_right - d["cons_len"]
+    cons_y_center = max(
+        cover_top_y + lv_bush_h + cons_r + 140.0,
+        cover_top_y + max(hv_bush_h * 0.55, cons_r + 220.0),
+    )
     draw_rect(cons_x0, cons_y_center - cons_r, d["cons_len"], d["cons_dia"], "CONSERVATOR")
+    # Support frame bracket from left tank wall (-X) + sloped Buchholz pipe to cover edge
+    brk_y = cover_top_y - min(th * 0.14, 240.0)
+    msp.add_line((-tw_out * 0.5, brk_y), (cons_x_right - d["cons_len"] * 0.22, brk_y), dxfattribs={"layer": "CONSERVATOR"})
     msp.add_line(
-        (cons_x0 + d["cons_len"] * 0.25, cover_top_y),
-        (cons_x0 + d["cons_len"] * 0.25, cons_y_center - cons_r),
+        (cons_x_right - d["cons_len"] * 0.22, brk_y),
+        (cons_x_right - d["cons_len"] * 0.22, cons_y_center - cons_r),
         dxfattribs={"layer": "CONSERVATOR"},
     )
+    msp.add_line(
+        (cons_x_right - d["cons_len"] * 0.78, brk_y),
+        (cons_x_right - d["cons_len"] * 0.78, cons_y_center - cons_r),
+        dxfattribs={"layer": "CONSERVATOR"},
+    )
+    msp.add_line((-tw_out * 0.5, brk_y), (cons_x_right - d["cons_len"] * 0.78, brk_y), dxfattribs={"layer": "CONSERVATOR"})
+    # Buchholz riser pipe from left cover edge sloping up into conservator bottom
+    pipe_x_cov = -tw_out * 0.5 + max(40.0, d["plate_thk"] * 4.0)
+    pipe_knee_y = cover_top_y + max(100.0, (cons_y_center - cons_r - cover_top_y) * 0.65)
+    msp.add_line((pipe_x_cov, cover_top_y), (pipe_x_cov, pipe_knee_y), dxfattribs={"layer": "CONSERVATOR"})
+    msp.add_line((pipe_x_cov, pipe_knee_y), (cons_x_right - d["cons_len"] * 0.12, cons_y_center - cons_r), dxfattribs={"layer": "CONSERVATOR"})
 
     overall_front_top = max(cover_top_y + hv_bush_h, cons_y_center + cons_r)
     add_dim_h(-tw_out * 0.5, tw_out * 0.5, be, -220.0, f"TANK OUTER L = {tw_out} mm")
@@ -517,6 +537,17 @@ def build_transformer_dxf(
     # VIEW 2: SIDE ELEVATION
     side_span = td_out * 0.5 + (rad_standoff + rad_depth if banks_per_side > 0 else 0.0)
     side_cx = cw * 0.5 + 820.0 + side_span
+
+    # Underbase foundation rails, end-view roller wheels & skid beam (aligned to y = 0.0)
+    rail_w_side = max(36.0, d["core_dia"] * 0.14)
+    wheel_w_side = max(32.0, d["core_dia"] * 0.11)
+    skid_gauge_half = td_out * 0.36
+    for s_sign in (-1, 1):
+        rx_c = side_cx + s_sign * skid_gauge_half
+        draw_rect(rx_c - rail_w_side * 0.5, 0.0, rail_w_side, rail_h, "OUTLINE")
+        draw_rect(rx_c - wheel_w_side * 0.5, rail_h, wheel_w_side, wheel_d, "OUTLINE")
+    draw_rect(side_cx - td_out * 0.48, be - skid_h, td_out * 0.96, skid_h, "OUTLINE")
+
     draw_rect(side_cx - td_out * 0.5, be, td_out, th, "OUTLINE")
     draw_rect(side_cx - cd * 0.5, be + th, cd, ct, "OUTLINE")
     msp.add_line((side_cx, 0.0), (side_cx, overall_front_top + 60.0), dxfattribs={"layer": "CENTERLINES"})
@@ -546,7 +577,14 @@ def build_transformer_dxf(
     draw_rect(lv_sy - lv_td * 0.5, cover_top_y, lv_td, lv_bush_h * 0.20, "BUSHINGS")
     draw_rect(lv_sy - lv_td * 0.30, cover_top_y + lv_bush_h * 0.20, lv_td * 0.60, lv_bush_h * 0.80, "BUSHINGS")
 
-    msp.add_circle((side_cx + td_out * 0.15, cons_y_center), cons_r, dxfattribs={"layer": "CONSERVATOR"})
+    # Position conservator end-view on the LV side (left of HV bushing) and strictly above LV bushing
+    cons_side_x = min(hv_sy - hv_td * 0.5 - cons_r - 90.0, lv_sy)
+    msp.add_circle((cons_side_x, cons_y_center), cons_r, dxfattribs={"layer": "CONSERVATOR"})
+    msp.add_line(
+        (cons_side_x, cover_top_y),
+        (cons_side_x, cons_y_center - cons_r),
+        dxfattribs={"layer": "CONSERVATOR"},
+    )
 
     add_dim_h(side_cx - td_out * 0.5, side_cx + td_out * 0.5, be, -220.0, f"TANK OUTER W = {td_out} mm")
     if banks_per_side > 0:
