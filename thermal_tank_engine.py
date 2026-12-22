@@ -160,17 +160,24 @@ def _select_radiator_layout(total_fins_needed: int, tank_inner_l_mm: float, pane
             "required_wall_l_mm": 0.0,
         }
 
-    num_banks = 2
-    fins_per_bank = max(4, math.ceil(total_fins_needed / num_banks))
-    for candidate_banks in (2, 4, 6, 8, 10, 12):
-        per_bank = math.ceil(total_fins_needed / candidate_banks)
-        if 4 <= per_bank <= 24:
-            num_banks = candidate_banks
-            fins_per_bank = per_bank
-            break
+    if total_fins_needed <= 8:
+        num_banks = 2
+        fins_per_bank = max(2, math.ceil(total_fins_needed / 2))
     else:
-        num_banks = 12
-        fins_per_bank = math.ceil(total_fins_needed / num_banks)
+        chosen = None
+        for max_fpb in (10, 14, 24):
+            for candidate_banks in (2, 4, 6, 8, 10, 12):
+                per_bank = math.ceil(total_fins_needed / candidate_banks)
+                if 4 <= per_bank <= max_fpb:
+                    chosen = (candidate_banks, per_bank)
+                    break
+            if chosen is not None:
+                break
+        if chosen is not None:
+            num_banks, fins_per_bank = chosen
+        else:
+            num_banks = 12
+            fins_per_bank = math.ceil(total_fins_needed / num_banks)
 
     total_fins = num_banks * fins_per_bank
     bank_stack_len = (fins_per_bank - 1) * STD_FIN_PITCH_MM + 45.0

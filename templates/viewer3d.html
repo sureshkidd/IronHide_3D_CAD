@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.17)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.18)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.17 (Phase 1+2 Sync)</p>
+        <p>Parametric Transformer Visualizer · v4.9.18 (Phase 1+2 Sync)</p>
       </div>
     </div>
 
@@ -2651,30 +2651,43 @@ function buildTransformer(spec, reframeCamera = false) {
   const p2Rad = tt && tt.cooling_and_radiators ? tt.cooling_and_radiators : null;
   const p2Oil = tt && tt.oil_and_conservator ? tt.oil_and_conservator : null;
 
-  const coreW = Math.max(100, Number(spec.coreWidth) || 220) * mmToM;
-  const yokeH = coreW;
+  const mfgCoreDia = (mfg && mfg.core && Number(mfg.core.circumscribing_dia_mm) > 0)
+    ? Number(mfg.core.circumscribing_dia_mm) * mmToM
+    : 0;
+  const coreW = mfgCoreDia > 0
+    ? Math.max(0.10, mfgCoreDia)
+    : Math.max(100, Number(spec.coreWidth) || 220) * mmToM;
+  const p2YokeH = (p2Tank && Number(p2Tank.yoke_height_mm) > 0) ? Number(p2Tank.yoke_height_mm) * mmToM : 0;
+  const yokeH = p2YokeH > 0 ? p2YokeH : coreW;
   const baseWindingH = coreW * 2.35;
   const mfgWinH = (mfg && mfg.core && Number(mfg.core.window_height_mm) > 0) ? Number(mfg.core.window_height_mm) * mmToM : 0;
   const rawWindowH = mfgWinH > 0
     ? mfgWinH
     : (Number(spec.windowHeight) > 0 ? Number(spec.windowHeight) * mmToM : (baseWindingH + coreW * 0.45));
-  const windowH = Math.max(baseWindingH * 1.15, Math.min(rawWindowH, coreW * 3.65));
+  const windowH = mfgWinH > 0
+    ? Math.max(coreW * 1.8, Math.min(mfgWinH, coreW * 3.8))
+    : Math.max(baseWindingH * 1.15, Math.min(rawWindowH, coreW * 3.65));
   const mfgCoilH = (mfg && mfg.lv_winding && mfg.hv_winding)
     ? Math.max(Number(mfg.lv_winding.axial_height_mm) || 0, Number(mfg.hv_winding.axial_height_mm) || 0) * mmToM
     : 0;
-  const windingH = (mfgCoilH > coreW * 1.2 && mfgCoilH < windowH * 0.92)
+  const windingH = (mfgCoilH > coreW * 1.1 && mfgCoilH < windowH * 0.94)
     ? mfgCoilH
     : Math.min(windowH * 0.84, Math.max(baseWindingH, windowH - coreW * 0.42));
 
   currentWindingPlan = computeWindingBuildPlan(spec, windingH / mmToM);
   renderWindingBayUI(currentWindingPlan);
 
-  const mandrelInnerR = (currentWindingPlan.mandrelIdMm * 0.5) * mmToM;
-  const lvInnerR = (currentWindingPlan.lvIdMm * 0.5) * mmToM;
-  const lvOuterR = (currentWindingPlan.lvOdMm * 0.5) * mmToM;
-  const lvHvGap = Math.min((currentWindingPlan.lvHvGapMm) * mmToM, coreW * 0.90);
-  const hvInnerR = lvOuterR + lvHvGap;
-  const hvOuterR = hvInnerR + (currentWindingPlan.hvRadialMm) * mmToM;
+  const mfgLv = mfg && mfg.lv_winding ? mfg.lv_winding : null;
+  const mfgHv = mfg && mfg.hv_winding ? mfg.hv_winding : null;
+  const mfgClr = mfg && mfg.clearances_mm ? mfg.clearances_mm : null;
+  const lvInnerR = (mfgLv && Number(mfgLv.id_mm) > 0) ? (Number(mfgLv.id_mm) * 0.5) * mmToM : (currentWindingPlan.lvIdMm * 0.5) * mmToM;
+  const mandrelInnerR = Math.max(coreW * 0.515, lvInnerR - 0.006);
+  const lvOuterR = (mfgLv && Number(mfgLv.od_mm) > 0) ? (Number(mfgLv.od_mm) * 0.5) * mmToM : (currentWindingPlan.lvOdMm * 0.5) * mmToM;
+  const lvHvGap = (mfgClr && Number(mfgClr.lv_to_hv) > 0)
+    ? Number(mfgClr.lv_to_hv) * mmToM
+    : Math.min((currentWindingPlan.lvHvGapMm) * mmToM, coreW * 0.90);
+  const hvInnerR = (mfgHv && Number(mfgHv.id_mm) > 0) ? (Number(mfgHv.id_mm) * 0.5) * mmToM : (lvOuterR + lvHvGap);
+  const hvOuterR = (mfgHv && Number(mfgHv.od_mm) > 0) ? (Number(mfgHv.od_mm) * 0.5) * mmToM : (hvInnerR + (currentWindingPlan.hvRadialMm) * mmToM);
 
   const phaseGap = Math.max(coreW * 0.22, lvHvGap * 0.48);
   const legacyLimbSpacing = hvOuterR * 2 + phaseGap;
@@ -3263,9 +3276,8 @@ function buildTransformer(spec, reframeCamera = false) {
   const banksPerSide = (p2Rad && typeof p2Rad.num_banks === 'number')
     ? Math.max(0, Math.min(6, Math.round(p2Rad.num_banks / 2)))
     : (rating >= 10000 ? 3 : (rating >= 1000 ? 2 : 1));
-  const radFinsDraw = (p2Rad && Number(p2Rad.fins_per_bank) > 0)
-    ? Math.max(4, Math.min(18, Math.round(p2Rad.fins_per_bank)))
-    : 7;
+  const radFinsActual = (p2Rad && Number(p2Rad.fins_per_bank) > 0) ? Math.round(p2Rad.fins_per_bank) : 7;
+  const radFinsDraw = Math.max(4, Math.min(10, radFinsActual));
   const radH = (p2Rad && Number(p2Rad.rad_cc_height_mm) > 0)
     ? Math.min(tankH * 0.88, Math.max(tankH * 0.45, Number(p2Rad.rad_cc_height_mm) * mmToM))
     : tankH * 0.74;
@@ -3305,9 +3317,10 @@ function buildTransformer(spec, reframeCamera = false) {
       }
       for (let f = 0; f < radFinsDraw; f++) {
         const finZ = zPos + ((f / Math.max(1, radFinsDraw - 1)) - 0.5) * (radSpan * 0.76);
-        const fin = addCadMesh(radGrp, new THREE.BoxGeometry(radDepth, radH, Math.max(0.008, radSpan * 0.045)), mats.radSteel);
+        const finThk = Math.max(0.007, Math.min(0.014, (radSpan * 0.72) / (radFinsDraw * 3.2)));
+        const fin = addCadMesh(radGrp, new THREE.BoxGeometry(radDepth, radH, finThk), mats.radSteel);
         fin.position.set(xBase, tankBaseY + tankH * 0.5, finZ);
-        tagPart(fin, `Pressed-Steel Radiator Bank #${b + 1} (${sideLabel})`, `${radFinsDraw} Fins · ${Math.round(radDepth * 1000)} × ${Math.round(radH * 1000)} mm · ${cooling}`, 'Cooling');
+        tagPart(fin, `Pressed-Steel Radiator Bank #${b + 1} (${sideLabel})`, `${radFinsActual} Fins · ${Math.round(radDepth * 1000)} × ${Math.round(radH * 1000)} mm · ${cooling}`, 'Cooling');
       }
       if (hasFans) {
         const fanR = Math.min(radH * 0.24, radSpan * 0.42);
@@ -4491,12 +4504,19 @@ function updateHud(spec) {
   document.getElementById('hudTitle').textContent = `${rating.toLocaleString('en-IN')} kVA · ${spec.vectorGroup}`;
   document.getElementById('hudWo').textContent = spec.workOrder || 'DRAFT';
 
-  const coreSummary = currentCoreCutPlan
-    ? `${Number(spec.coreWidth).toFixed(1)} mm (${currentCoreCutPlan.nSteps}-Step · ${currentCoreCutPlan.totalCoreMassKg.toLocaleString('en-IN')} kg)`
-    : `${Number(spec.coreWidth).toFixed(1)} mm (${spec.coreGrade || 'CRGO'})`;
-  const coilSummary = currentWindingPlan
-    ? `ID Ø${currentWindingPlan.mandrelIdMm} / OD Ø${currentWindingPlan.finishedOdMm} mm`
-    : `${Number(spec.lvHvGap).toFixed(1)} mm gap`;
+  const p1Core = spec.manufacturing && spec.manufacturing.core ? spec.manufacturing.core : null;
+  const p1Lv = spec.manufacturing && spec.manufacturing.lv_winding ? spec.manufacturing.lv_winding : null;
+  const p1Hv = spec.manufacturing && spec.manufacturing.hv_winding ? spec.manufacturing.hv_winding : null;
+  const coreSummary = p1Core
+    ? `Ø${Number(p1Core.circumscribing_dia_mm).toFixed(0)} mm (${p1Core.step_count}-Step · ${Math.round(p1Core.weight_kg).toLocaleString('en-IN')} kg)`
+    : (currentCoreCutPlan
+      ? `${Number(spec.coreWidth).toFixed(1)} mm (${currentCoreCutPlan.nSteps}-Step · ${currentCoreCutPlan.totalCoreMassKg.toLocaleString('en-IN')} kg)`
+      : `${Number(spec.coreWidth).toFixed(1)} mm (${spec.coreGrade || 'CRGO'})`);
+  const coilSummary = (p1Lv && p1Hv)
+    ? `LV Ø${Math.round(p1Lv.id_mm)} / HV OD Ø${Math.round(p1Hv.od_mm)} mm`
+    : (currentWindingPlan
+      ? `ID Ø${currentWindingPlan.mandrelIdMm} / OD Ø${currentWindingPlan.finishedOdMm} mm`
+      : `${Number(spec.lvHvGap).toFixed(1)} mm gap`);
   const tankSummary = currentTankPlan
     ? `${currentTankPlan.tankW}×${currentTankPlan.tankD}×${currentTankPlan.tankH} mm (${currentTankPlan.passCount}/${currentTankPlan.totalChecks} OK)`
     : '—';
