@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.20)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.21)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -70,11 +70,28 @@
     #labelHost { pointer-events: none; z-index: 5; }
 
     .cad-dim-label {
-      background: var(--panel-bg); color: var(--panel-text); border: 1px solid var(--accent);
-      border-radius: 5px; padding: 2px 6px; font-size: 10.5px; font-weight: 700;
+      background: var(--panel-bg); color: var(--panel-text); border: 1.5px solid var(--accent);
+      border-radius: 5px; padding: 2.5px 7px; font-size: 10.5px; font-weight: 700;
       white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+      transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
     }
     .cad-dim-label.winding-dim { border-color: #d97706; }
+    .cad-dim-label.dim-interactive { pointer-events: auto; cursor: pointer; user-select: none; }
+    .cad-dim-label.dim-interactive:hover {
+      transform: scale(1.06);
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.28);
+      z-index: 15;
+    }
+    .cad-dim-label.winding-dim.dim-interactive:hover {
+      box-shadow: 0 4px 12px rgba(217, 119, 6, 0.34);
+    }
+    .cad-dim-label.dim-active {
+      background: #059669 !important; color: #ffffff !important; border-color: #34d399 !important;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.38), 0 4px 14px rgba(0, 0, 0, 0.26) !important;
+      transform: scale(1.08);
+      z-index: 20;
+    }
+    .cad-dim-label.dim-muted { opacity: 0.38; }
     .cad-dim-label.cog-pill { border-color: #d97706; background: #0f172a; color: #fbbf24; font-size: 11px; padding: 3px 8px; }
     .cad-lead-badge {
       border-radius: 4px; padding: 1.5px 5px; font-size: 10px; font-weight: 800; color: #fff;
@@ -406,7 +423,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.20 (Detachable NB Headers & Tie-Bars)</p>
+        <p>Parametric Transformer Visualizer · v4.9.21 (Interactive Leader Dims & Phase 1 Sync)</p>
       </div>
     </div>
 
@@ -949,12 +966,20 @@ let cadEdgeLines = [];
 let corePacketMeshes = [];
 let windingSelectableMeshes = [];
 let clearanceZoneMeshes = [];
+let dimCallouts = [];
+let selectedDimId = null;
 let activeSceneMats = null;
 let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0, tankH: 2.0 };
 
 const cadEdgeMat = new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.68 });
-const dimLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.9 });
-const windingDimLineMat = new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.92 });
+const dimLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.92, depthTest: false });
+const windingDimLineMat = new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0.94, depthTest: false });
+const dimLineActiveMat = new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 1.0, depthTest: false });
+const dimLineDimmedMat = new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.24, depthTest: false });
+const dimDotCoreMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8, depthTest: false });
+const dimDotWindingMat = new THREE.MeshBasicMaterial({ color: 0xd97706, depthTest: false });
+const dimDotActiveMat = new THREE.MeshBasicMaterial({ color: 0x10b981, depthTest: false });
+const dimDotDimmedMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.28, depthTest: false });
 const scaleLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.92 });
 
 const measureGroup = new THREE.Group();
@@ -984,6 +1009,7 @@ const _measureProtectedMats = new Set([
   measureDotDistMat, measureDotAngleMat, measureSnapDotMat,
   cogCrossMat, cogPlumbMat, cogSlingPassMat, cogSlingWarnMat,
   cogUntankMat, cogSphereMat, cogLugMat, cogJackMat, cogHookMat,
+  dimLineActiveMat, dimLineDimmedMat, dimDotCoreMat, dimDotWindingMat, dimDotActiveMat, dimDotDimmedMat,
 ]);
 
 // ---------------------------------------------------------------------------
@@ -1401,6 +1427,7 @@ function applyWindingSelection() {
   for (const item of windingSelectableMeshes) {
     const isMatch = selectedWindingFilter && (
       (selectedWindingFilter.kind === 'layer' && selectedWindingFilter.value === item.layerKey) ||
+      (selectedWindingFilter.kind === 'layers' && Array.isArray(selectedWindingFilter.value) && selectedWindingFilter.value.includes(item.layerKey)) ||
       (selectedWindingFilter.kind === 'phase' && selectedWindingFilter.value === item.limbIdx)
     );
     item.mesh.material = isMatch ? activeSceneMats.windingHighlight : item.defaultMat;
@@ -1834,12 +1861,127 @@ function downloadCsv(rows, filename) {
 // ---------------------------------------------------------------------------
 // 3D CALLOUTS & SUB-ASSEMBLIES
 // ---------------------------------------------------------------------------
-function addDimCallout(parent, pStart, pEnd, labelPos, text, isWinding = false) {
-  parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([pStart, pEnd]), isWinding ? windingDimLineMat : dimLineMat));
+function applyDimCalloutVisuals() {
+  for (const entry of dimCallouts) {
+    const isSel = selectedDimId !== null && entry.id === selectedDimId;
+    const isDimmed = selectedDimId !== null && entry.id !== selectedDimId;
+    const lineMat = isSel ? dimLineActiveMat : (isDimmed ? dimLineDimmedMat : entry.defaultLineMat);
+    const dotMat = isSel ? dimDotActiveMat : (isDimmed ? dimDotDimmedMat : entry.defaultDotMat);
+    entry.lines.forEach((l) => { l.material = lineMat; l.renderOrder = isSel ? 999 : 997; });
+    entry.dots.forEach((d) => { d.material = dotMat; d.renderOrder = isSel ? 1000 : 998; });
+    entry.div.classList.toggle('dim-active', isSel);
+    entry.div.classList.toggle('dim-muted', isDimmed);
+  }
+}
+
+function clearDimSelection(clearPartHighlight = false) {
+  selectedDimId = null;
+  applyDimCalloutVisuals();
+  if (clearPartHighlight) {
+    selectCorePacket(-1);
+    clearWindingSelection(true);
+  }
+}
+
+function selectDimCallout(dimId) {
+  const entry = dimCallouts.find((c) => c.id === dimId);
+  if (!entry || selectedDimId === dimId) {
+    clearDimSelection(true);
+    return;
+  }
+  selectedDimId = dimId;
+  clearClearanceVisuals();
+
+  // If Solid tank obscures internal coils/core, switch cleanly to Cutaway so highlighted part is visible
+  if (tankMode === 'solid' && entry.target && (entry.target.kind === 'winding' || entry.target.kind === 'core')) {
+    const reopenId = dimId;
+    tankMode = 'cutaway';
+    document.querySelectorAll('[data-tank]').forEach(b => b.classList.toggle('active', b.dataset.tank === 'cutaway'));
+    buildTransformer(activeSpec, false);
+    selectedDimId = reopenId;
+  }
+
+  // Highlight matching 3D part(s)
+  if (entry.target && entry.target.kind === 'winding') {
+    selectCorePacket(-1);
+    if (Array.isArray(entry.target.layers)) {
+      selectedWindingFilter = { kind: 'layers', value: entry.target.layers };
+    } else {
+      selectedWindingFilter = { kind: 'layer', value: entry.target.layer };
+    }
+    applyWindingSelection();
+  } else if (entry.target && entry.target.kind === 'core') {
+    clearWindingSelection(true);
+    selectedPacketIdx = -1;
+    if (activeSceneMats) {
+      corePacketMeshes.forEach((meshes) => {
+        for (const m of meshes) m.material = activeSceneMats.coreHighlight;
+      });
+    }
+  }
+  applyDimCalloutVisuals();
+}
+
+function addDimCallout(parent, pStart, pEnd, labelPos, text, isWinding = false, opts = {}) {
+  const id = opts.id || `dim_${dimCallouts.length}`;
+  const target = opts.target || null;
+  const tickLen = opts.tickLen || 0.028;
+  const dotR = opts.dotR || Math.max(0.008, tickLen * 0.34);
+
+  const defaultLineMat = isWinding ? windingDimLineMat : dimLineMat;
+  const defaultDotMat = isWinding ? dimDotWindingMat : dimDotCoreMat;
+
+  // Build span line + perpendicular end ticks + angled leader line from midpoint to label pill
+  const spanVec = new THREE.Vector3().subVectors(pEnd, pStart);
+  const spanDir = spanVec.lengthSq() > 1e-8 ? spanVec.clone().normalize() : new THREE.Vector3(1, 0, 0);
+  const refUp = Math.abs(spanDir.y) > 0.85 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const tickDir = new THREE.Vector3().crossVectors(spanDir, refUp).normalize().multiplyScalar(tickLen * 0.5);
+  // Make ticks visibly perpendicular in screen plane (use refUp directly for horizontal spans)
+  const tickVec = Math.abs(spanDir.y) > 0.85
+    ? new THREE.Vector3(tickLen * 0.5, 0, 0)
+    : new THREE.Vector3(0, tickLen * 0.5, 0);
+  if (tickVec.lengthSq() < 1e-8) tickVec.copy(tickDir);
+
+  const pMid = new THREE.Vector3().lerpVectors(pStart, pEnd, 0.5);
+  const segPts = [
+    pStart.clone(), pEnd.clone(),
+    pStart.clone().sub(tickVec), pStart.clone().add(tickVec),
+    pEnd.clone().sub(tickVec), pEnd.clone().add(tickVec),
+  ];
+  if (pMid.distanceTo(labelPos) > tickLen * 0.4) {
+    segPts.push(pMid.clone(), labelPos.clone());
+  }
+
+  const lineObj = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segPts), defaultLineMat);
+  lineObj.renderOrder = 997;
+  parent.add(lineObj);
+
+  const dotGeo = new THREE.SphereGeometry(dotR, 10, 10);
+  const dots = [];
+  for (const pt of [pStart, pEnd]) {
+    const dm = new THREE.Mesh(dotGeo, defaultDotMat);
+    dm.position.copy(pt);
+    dm.renderOrder = 998;
+    parent.add(dm);
+    dots.push(dm);
+  }
+
   const div = document.createElement('div');
-  div.className = isWinding ? 'cad-dim-label winding-dim' : 'cad-dim-label';
+  div.className = `${isWinding ? 'cad-dim-label winding-dim' : 'cad-dim-label'}${target ? ' dim-interactive' : ''}`;
   div.textContent = text;
-  const obj = new CSS2DObject(div); obj.position.copy(labelPos); parent.add(obj);
+  if (target) {
+    div.title = 'Click to highlight this part & pointer on the 3D transformer';
+    div.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+    div.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectDimCallout(id);
+    });
+  }
+  const obj = new CSS2DObject(div);
+  obj.position.copy(labelPos);
+  parent.add(obj);
+
+  dimCallouts.push({ id, target, div, lines: [lineObj], dots, defaultLineMat, defaultDotMat });
 }
 
 function addLeadBadge(parent, pos, text, bgColor) {
@@ -2633,7 +2775,7 @@ function toggleCogOverlay(forceState) {
 function buildTransformer(spec, reframeCamera = false) {
   clearAllMeasurements();
   disposeGroup(rootGroup);
-  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = [];
+  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = []; dimCallouts = []; selectedDimId = null;
 
   const mats = makeMaterials(spec.conductor);
   activeSceneMats = mats;
@@ -2794,10 +2936,41 @@ function buildTransformer(spec, reframeCamera = false) {
     }
   }
 
-  const coreR = coreW * 0.5, dimZ = coreW * 0.64;
-  addDimCallout(groups.coreDims, new THREE.Vector3(-limbSpacing - coreR, limbCenterY, dimZ), new THREE.Vector3(-limbSpacing + coreR, limbCenterY, dimZ), new THREE.Vector3(-limbSpacing, limbCenterY + coreW * 0.18, dimZ), `Core W: ${currentCoreCutPlan.coreWidthMm} mm`);
-  addDimCallout(groups.coreDims, new THREE.Vector3(0, botWindowY + coreW * 0.12, dimZ), new THREE.Vector3(limbSpacing, botWindowY + coreW * 0.12, dimZ), new THREE.Vector3(limbSpacing * 0.5, botWindowY + coreW * 0.26, dimZ), `Limb Pitch: ${currentCoreCutPlan.limbPitchMm} mm`);
-  addDimCallout(groups.coreDims, new THREE.Vector3(limbSpacing + coreR * 1.25, botWindowY, 0), new THREE.Vector3(limbSpacing + coreR * 1.25, topWindowY, 0), new THREE.Vector3(limbSpacing + coreR * 1.75, limbCenterY, 0), `Window H: ${currentCoreCutPlan.windowHeightMm} mm`);
+  const coreR = coreW * 0.5, dimZ = coreW * 0.66;
+  const dimTick = Math.max(0.018, coreW * 0.11);
+  const dimDotR = Math.max(0.008, coreW * 0.035);
+  const coreDimLabel = mfgCoreDia > 0
+    ? `Core Ø: ${Math.round(mfgCoreDia * 1000)} mm`
+    : `Core W: ${currentCoreCutPlan.coreWidthMm} mm`;
+  const limbPitchLabel = `${Math.round(limbSpacing * 1000)} mm`;
+  const winHLabel = `${Math.round(windowH * 1000)} mm`;
+  addDimCallout(
+    groups.coreDims,
+    new THREE.Vector3(-limbSpacing - coreR, limbCenterY, dimZ),
+    new THREE.Vector3(-limbSpacing + coreR, limbCenterY, dimZ),
+    new THREE.Vector3(-limbSpacing - coreR * 1.1, limbCenterY + coreW * 0.35, dimZ + coreW * 0.25),
+    coreDimLabel,
+    false,
+    { id: 'core_dia', target: { kind: 'core' }, tickLen: dimTick, dotR: dimDotR }
+  );
+  addDimCallout(
+    groups.coreDims,
+    new THREE.Vector3(0, botWindowY + coreW * 0.14, dimZ),
+    new THREE.Vector3(limbSpacing, botWindowY + coreW * 0.14, dimZ),
+    new THREE.Vector3(limbSpacing * 0.5, botWindowY - coreW * 0.32, dimZ + coreW * 0.25),
+    `Limb Pitch: ${limbPitchLabel}`,
+    false,
+    { id: 'limb_pitch', target: { kind: 'core' }, tickLen: dimTick, dotR: dimDotR }
+  );
+  addDimCallout(
+    groups.coreDims,
+    new THREE.Vector3(limbSpacing + coreR * 1.15, botWindowY, dimZ * 0.4),
+    new THREE.Vector3(limbSpacing + coreR * 1.15, topWindowY, dimZ * 0.4),
+    new THREE.Vector3(limbSpacing + coreR * 2.25, limbCenterY, dimZ * 0.4),
+    `Window H: ${winHLabel}`,
+    false,
+    { id: 'window_h', target: { kind: 'core' }, tickLen: dimTick, dotR: dimDotR }
+  );
 
   // 2. Bay 2: Mandrel Former, Concentric LV Windings & Color-Coded LV Leads
   const mandrelShape = new THREE.Shape();
@@ -3042,14 +3215,73 @@ function buildTransformer(spec, reframeCamera = false) {
     windingSelectableMeshes.push({ mesh: m, defaultMat: mat, layerKey: groupTag, limbIdx: 0 });
   });
 
-  // Winding Dimension Callouts
-  const wDimZ = hvOuterR + coreW * 0.28, wTopY = limbCenterY + windingH * 0.54, wBotY = limbCenterY - windingH * 0.54;
+  // Winding Dimension Callouts (Phase 1 Synced + Interactive Click-to-Highlight Leaders across all ratings)
+  const wTopY = limbCenterY + windingH * 0.54, wBotY = limbCenterY - windingH * 0.54;
   const lxLeft = limbXs[0], lxRight = limbXs[2];
-  addDimCallout(groups.windingDims, new THREE.Vector3(lxLeft - mandrelInnerR, wTopY + coreW * 0.08, 0), new THREE.Vector3(lxLeft + mandrelInnerR, wTopY + coreW * 0.08, 0), new THREE.Vector3(lxLeft, wTopY + coreW * 0.24, 0), `Mandrel ID: Ø ${currentWindingPlan.mandrelIdMm} mm`, true);
-  addDimCallout(groups.windingDims, new THREE.Vector3(lxLeft + lvInnerR, limbCenterY + windingH * 0.16, wDimZ), new THREE.Vector3(lxLeft + lvOuterR, limbCenterY + windingH * 0.16, wDimZ), new THREE.Vector3(lxLeft + (lvInnerR + lvOuterR) * 0.5, limbCenterY + windingH * 0.28, wDimZ), `LV Build: ${currentWindingPlan.lvRadialMm} mm`, true);
-  addDimCallout(groups.windingDims, new THREE.Vector3(lxLeft + lvOuterR, limbCenterY - windingH * 0.05, wDimZ), new THREE.Vector3(lxLeft + hvInnerR, limbCenterY - windingH * 0.05, wDimZ), new THREE.Vector3(lxLeft + (lvOuterR + hvInnerR) * 0.5, limbCenterY - windingH * 0.16, wDimZ), `LV–HV Gap: ${currentWindingPlan.lvHvGapMm} mm`, true);
-  addDimCallout(groups.windingDims, new THREE.Vector3(lxLeft - hvOuterR, wBotY - coreW * 0.08, 0), new THREE.Vector3(lxLeft + hvOuterR, wBotY - coreW * 0.08, 0), new THREE.Vector3(lxLeft, wBotY - coreW * 0.24, 0), `Finished OD: Ø ${currentWindingPlan.finishedOdMm} mm`, true);
-  addDimCallout(groups.windingDims, new THREE.Vector3(lxRight + hvOuterR * 1.15, limbCenterY - windingH * 0.5, 0), new THREE.Vector3(lxRight + hvOuterR * 1.15, limbCenterY + windingH * 0.5, 0), new THREE.Vector3(lxRight + hvOuterR * 1.55, limbCenterY, 0), `Coil H: ${currentWindingPlan.coilHeightMm} mm`, true);
+  const wFrontZ = hvOuterR + Math.max(0.03, coreW * 0.14);
+  const wCalloutX = lxLeft - hvOuterR - Math.max(0.20, coreW * 0.85);
+  const wCalloutZ = wFrontZ + Math.max(0.10, coreW * 0.35);
+
+  const syncedMandrelIdMm = Math.round(mandrelInnerR * 2000);
+  const syncedLvBuildMm = (mfgLv && Number(mfgLv.radial_build_mm) > 0)
+    ? Number(mfgLv.radial_build_mm).toFixed(1)
+    : Number(((lvOuterR - lvInnerR) * 1000).toFixed(1));
+  const syncedLvHvGapMm = (mfgClr && Number(mfgClr.lv_to_hv) > 0)
+    ? Number(mfgClr.lv_to_hv).toFixed(1)
+    : Number((lvHvGap * 1000).toFixed(1));
+  const syncedHvOdMm = Math.round(hvOuterR * 2000);
+  const syncedCoilHMm = Math.round(windingH * 1000);
+
+  // 1. Mandrel ID (across top of left limb mandrel)
+  addDimCallout(
+    groups.windingDims,
+    new THREE.Vector3(lxLeft - mandrelInnerR, wTopY, 0),
+    new THREE.Vector3(lxLeft + mandrelInnerR, wTopY, 0),
+    new THREE.Vector3(wCalloutX, wTopY + Math.max(0.10, coreW * 0.38), wCalloutZ),
+    `Mandrel ID: Ø ${syncedMandrelIdMm} mm`,
+    true,
+    { id: 'dim_mandrel', target: { kind: 'winding', layer: 'mandrel' }, tickLen: dimTick, dotR: dimDotR }
+  );
+  // 2. LV Radial Build (across LV inner-to-outer radius on left limb front)
+  addDimCallout(
+    groups.windingDims,
+    new THREE.Vector3(lxLeft - lvOuterR, limbCenterY + windingH * 0.22, lvOuterR * 0.25),
+    new THREE.Vector3(lxLeft - lvInnerR, limbCenterY + windingH * 0.22, lvOuterR * 0.25),
+    new THREE.Vector3(wCalloutX, limbCenterY + windingH * 0.26, wCalloutZ),
+    `LV Build: ${syncedLvBuildMm} mm`,
+    true,
+    { id: 'dim_lv_build', target: { kind: 'winding', layer: 'lv' }, tickLen: dimTick, dotR: dimDotR }
+  );
+  // 3. LV-HV Radial Gap (across oil-paper barrier between LV OD and HV ID on left limb)
+  addDimCallout(
+    groups.windingDims,
+    new THREE.Vector3(lxLeft - hvInnerR, limbCenterY - windingH * 0.04, lvOuterR * 0.35),
+    new THREE.Vector3(lxLeft - lvOuterR, limbCenterY - windingH * 0.04, lvOuterR * 0.35),
+    new THREE.Vector3(wCalloutX, limbCenterY - windingH * 0.04, wCalloutZ),
+    `LV–HV Gap: ${syncedLvHvGapMm} mm`,
+    true,
+    { id: 'dim_lv_hv_gap', target: { kind: 'winding', layer: 'barrier' }, tickLen: dimTick, dotR: dimDotR }
+  );
+  // 4. HV Finished OD (across bottom of left limb HV outer diameter)
+  addDimCallout(
+    groups.windingDims,
+    new THREE.Vector3(lxLeft - hvOuterR, wBotY, 0),
+    new THREE.Vector3(lxLeft + hvOuterR, wBotY, 0),
+    new THREE.Vector3(wCalloutX, wBotY - Math.max(0.08, coreW * 0.28), wCalloutZ),
+    `HV OD: Ø ${syncedHvOdMm} mm`,
+    true,
+    { id: 'dim_hv_od', target: { kind: 'winding', layer: 'hv' }, tickLen: dimTick, dotR: dimDotR }
+  );
+  // 5. Coil Axial Height (vertical span along right limb HV coil outer edge)
+  addDimCallout(
+    groups.windingDims,
+    new THREE.Vector3(lxRight + hvOuterR * 1.06, limbCenterY - windingH * 0.5, wFrontZ * 0.35),
+    new THREE.Vector3(lxRight + hvOuterR * 1.06, limbCenterY + windingH * 0.5, wFrontZ * 0.35),
+    new THREE.Vector3(lxRight + hvOuterR * 1.65 + coreW * 0.35, limbCenterY + windingH * 0.14, wCalloutZ),
+    `Coil H: ${syncedCoilHMm} mm`,
+    true,
+    { id: 'dim_coil_h', target: { kind: 'winding', layers: ['lv', 'hv'] }, tickLen: dimTick, dotR: dimDotR }
+  );
 
   // 3B. Active-Part & Gross CoG + Rigging Data (computed after tank & bbox assembly)
 
@@ -3990,6 +4222,8 @@ function applyAssemblyAndTransforms() {
   groups.risers.position.set(0, activeCraneLift + riserDrop + e * s * 0.24, e * s * 0.28);
   groups.jumpers.position.set(0, activeCraneLift + riserDrop + e * s * 0.24, e * s * 0.28);
   groups.cogMarker.position.set(0, cogState === 'active' ? activeCraneLift : 0, 0);
+  groups.coreDims.position.set(0, activeCraneLift, 0);
+  groups.windingDims.position.set(0, activeCraneLift + hvDrop + e * s * 0.18, e * s * 0.42);
 
   groups.tank.position.set(0, 0, -e * s * 0.35);
   groups.marshallingBox.position.set(e * s * 0.38, 0, -e * s * 0.35);
@@ -4495,7 +4729,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     else if (t.bay === 'core') { selectCorePacket(selectedPacketIdx === t.packetIndex ? -1 : t.packetIndex); openBayDrawer('core'); }
     else if (t.bay === 'winding') { selectWindingFilter('layer', t.layerKey); openBayDrawer('winding'); }
   } else {
-    selectCorePacket(-1); clearWindingSelection(true); clearClearanceVisuals();
+    clearDimSelection(false); selectCorePacket(-1); clearWindingSelection(true); clearClearanceVisuals();
   }
 });
 
