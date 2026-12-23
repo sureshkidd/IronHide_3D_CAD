@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.19)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.20)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.19 (NB80 Radiator Headers)</p>
+        <p>Parametric Transformer Visualizer · v4.9.20 (Detachable NB Headers & Tie-Bars)</p>
       </div>
     </div>
 
@@ -3307,14 +3307,23 @@ function buildTransformer(spec, reframeCamera = false) {
     const radGrp = side === -1 ? groups.radiatorsLeft : groups.radiatorsRight;
     const sideLabel = side === -1 ? 'Left (-X)' : 'Right (+X)';
     const xTankOuter = side * (tankW * 0.5);
+    const xFinInner = side * (tankW * 0.5 + radStandoff);
+    const xFinOuter = side * (tankW * 0.5 + radStandoff + radDepth);
     const xBase = side * (tankW * 0.5 + radStandoff + radDepth * 0.5);
     const xCollector = xBase; // Collector header centered on pressed-steel fin panel width (real PS radiator geometry)
-    const neckLen = Math.abs(xCollector - xTankOuter);
-    const neckMidX = (xTankOuter + xCollector) * 0.5;
     const valveX = side * (tankW * 0.5 + radStandoff * 0.50);
     const flangeR = hdrR * 1.62;
     const flangeT = Math.max(0.012, hdrR * 0.30);
     const valveThk = Math.max(0.038, hdrR * 0.92);
+
+    // Split standoff neck cleanly at the bolted butterfly valve joint:
+    // Tank-side weld nozzle & flange stay welded to groups.tank during Explode; radiator bank detaches at the valve.
+    const xTankJoint = valveX - side * (valveThk * 0.5 + flangeT);
+    const tankStubLen = Math.max(0.014, Math.abs(xTankJoint - xTankOuter));
+    const tankStubMidX = (xTankOuter + xTankJoint) * 0.5;
+    const xRadJoint = valveX + side * (valveThk * 0.5 + flangeT);
+    const radNeckLen = Math.max(0.020, Math.abs(xCollector - xRadJoint));
+    const radNeckMidX = (xRadJoint + xCollector) * 0.5;
 
     for (let b = 0; b < banksPerSide; b++) {
       const zPos = -tankD * 0.38 + (b + 0.5) * (radZoneSpan / banksPerSide);
@@ -3323,22 +3332,37 @@ function buildTransformer(spec, reframeCamera = false) {
         const hdrY = tankBaseY + tankH * 0.5 + yOff;
         const posLabel = isUpper ? 'Upper' : 'Lower';
 
-        // 1. Tank-to-Collector Standoff Neck Pipe (X-axis, completely clear above/below fin body)
-        const neckPipe = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, neckLen, 16), mats.radHeaderSteel, { threshold: 35 });
+        // 1A. Tank-Mounted Weld Nozzle Stub & Mounting Flange (stays attached to groups.tank during Explode)
+        const tankStub = addCadMesh(groups.tank, new THREE.CylinderGeometry(hdrR, hdrR, tankStubLen, 16), mats.radHeaderSteel, { threshold: 35 });
+        tankStub.rotation.z = Math.PI / 2;
+        tankStub.position.set(tankStubMidX, hdrY, zPos);
+        tagPart(
+          tankStub,
+          `Tank Radiator ${posLabel} Nozzle Stub (${sideLabel})`,
+          `Bank #${b + 1} · ${nbSpec.label} (Ø ${nbSpec.odMm} mm) welded tank-wall nozzle`,
+          'Tank & Structure'
+        );
+
+        const tankFlange = addCadMesh(groups.tank, new THREE.CylinderGeometry(flangeR, flangeR, flangeT, 18), mats.tankSolid, { threshold: 35 });
+        tankFlange.rotation.z = Math.PI / 2;
+        tankFlange.position.set(xTankOuter + side * (flangeT * 0.5), hdrY, zPos);
+        tagPart(tankFlange, `Tank Radiator Weld Flange (${sideLabel})`, `Bank #${b + 1} ${posLabel} · ${nbSpec.label} tank-wall weld collar`, 'Tank & Structure');
+
+        const tankMateFlange = addCadMesh(groups.tank, new THREE.CylinderGeometry(flangeR, flangeR, flangeT, 18), mats.metalTrim, { threshold: 35 });
+        tankMateFlange.rotation.z = Math.PI / 2;
+        tankMateFlange.position.set(xTankJoint + side * (flangeT * 0.5), hdrY, zPos);
+        tagPart(tankMateFlange, `Tank-Side Valve Flange (${sideLabel})`, `Bank #${b + 1} ${posLabel} · ${nbSpec.label} bolted mating flange`, 'Tank & Structure');
+
+        // 1B. Detachable Radiator-Side Standoff Neck Pipe (X-axis from valve to collector header)
+        const neckPipe = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, radNeckLen, 16), mats.radHeaderSteel, { threshold: 35 });
         neckPipe.rotation.z = Math.PI / 2;
-        neckPipe.position.set(neckMidX, hdrY, zPos);
+        neckPipe.position.set(radNeckMidX, hdrY, zPos);
         tagPart(
           neckPipe,
           `Radiator ${posLabel} Standoff Neck (${sideLabel})`,
           `Bank #${b + 1} · ${nbSpec.label} (Ø ${nbSpec.odMm} mm) · ${Math.round(radStandoff * 1000)} mm standoff`,
           'Cooling'
         );
-
-        // Tank wall weld-neck flange boss
-        const tankFlange = addCadMesh(radGrp, new THREE.CylinderGeometry(flangeR, flangeR, flangeT, 18), mats.tankSolid, { threshold: 35 });
-        tankFlange.rotation.z = Math.PI / 2;
-        tankFlange.position.set(xTankOuter + side * (flangeT * 0.5), hdrY, zPos);
-        tagPart(tankFlange, `Tank Radiator Mounting Flange (${sideLabel})`, `Bank #${b + 1} ${posLabel} · ${nbSpec.label} weld flange`, 'Cooling');
 
         // 2. Exposed Flanged Wafer Butterfly Isolation Valve (centered in open 160-210 mm standoff gap)
         const vGrp = new THREE.Group();
@@ -3347,12 +3371,11 @@ function buildTransformer(spec, reframeCamera = false) {
         const vBody = addCadMesh(vGrp, new THREE.CylinderGeometry(hdrR * 1.28, hdrR * 1.28, valveThk, 18), mats.blueValve, { threshold: 35 });
         vBody.rotation.z = Math.PI / 2;
 
-        // Twin companion flanges + 4× flange stud bolts clamping the wafer valve
-        for (const fSign of [-1, 1]) {
-          const compFlange = addCadMesh(vGrp, new THREE.CylinderGeometry(flangeR, flangeR, flangeT, 18), mats.metalTrim, { threshold: 35 });
-          compFlange.rotation.z = Math.PI / 2;
-          compFlange.position.x = fSign * (valveThk * 0.5 + flangeT * 0.5);
-        }
+        // Radiator-side companion flange + 4× flange stud bolts clamping the wafer valve
+        const radMateFlange = addCadMesh(vGrp, new THREE.CylinderGeometry(flangeR, flangeR, flangeT, 18), mats.metalTrim, { threshold: 35 });
+        radMateFlange.rotation.z = Math.PI / 2;
+        radMateFlange.position.x = side * (valveThk * 0.5 + flangeT * 0.5);
+
         const boltSpan = valveThk + flangeT * 2.5;
         const boltPitchR = flangeR * 0.80;
         const boltRad = Math.max(0.005, hdrR * 0.13);
@@ -3363,14 +3386,23 @@ function buildTransformer(spec, reframeCamera = false) {
           bBolt.position.set(0, Math.cos(ang) * boltPitchR, Math.sin(ang) * boltPitchR);
         }
 
-        // Exposed vertical stem & red manual shutoff lever (pointing upward on upper valve, downward-outward on lower valve)
-        const stemDir = isUpper ? 1 : -1;
+        // Valve stem & red shutoff lever: vertical upward on Upper valve, horizontal sideways (+Z) on Lower valve for easy operator access
         const stemH = Math.max(0.055, hdrR * 1.35);
-        const vStem = addCadMesh(vGrp, new THREE.CylinderGeometry(hdrR * 0.24, hdrR * 0.24, stemH, 10), mats.metalTrim, { edges: false });
-        vStem.position.set(0, stemDir * (hdrR * 1.28 + stemH * 0.45), 0);
         const leverLen = Math.max(0.11, hdrR * 2.6);
-        const vLever = addCadMesh(vGrp, new THREE.BoxGeometry(Math.max(0.014, hdrR * 0.34), Math.max(0.012, hdrR * 0.28), leverLen), mats.phaseU, { edges: false });
-        vLever.position.set(0, stemDir * (hdrR * 1.28 + stemH * 0.92), leverLen * 0.34);
+        const leverW = Math.max(0.014, hdrR * 0.34);
+        const leverT = Math.max(0.012, hdrR * 0.28);
+        if (isUpper) {
+          const vStem = addCadMesh(vGrp, new THREE.CylinderGeometry(hdrR * 0.24, hdrR * 0.24, stemH, 10), mats.metalTrim, { edges: false });
+          vStem.position.set(0, hdrR * 1.28 + stemH * 0.45, 0);
+          const vLever = addCadMesh(vGrp, new THREE.BoxGeometry(leverW, leverT, leverLen), mats.phaseU, { edges: false });
+          vLever.position.set(0, hdrR * 1.28 + stemH * 0.92, leverLen * 0.34);
+        } else {
+          const vStem = addCadMesh(vGrp, new THREE.CylinderGeometry(hdrR * 0.24, hdrR * 0.24, stemH, 10), mats.metalTrim, { edges: false });
+          vStem.rotation.x = Math.PI / 2;
+          vStem.position.set(0, 0, hdrR * 1.28 + stemH * 0.45);
+          const vLever = addCadMesh(vGrp, new THREE.BoxGeometry(leverW, leverLen, leverT), mats.phaseU, { edges: false });
+          vLever.position.set(0, leverLen * 0.32, hdrR * 1.28 + stemH * 0.92);
+        }
 
         tagPart(
           vGrp,
@@ -3403,7 +3435,7 @@ function buildTransformer(spec, reframeCamera = false) {
         // 4. Top Air-Release Vent Plug (Upper Header) / Bottom Oil Drain Plug (Lower Header)
         const plugR = Math.max(0.012, hdrR * 0.30);
         const plugH = Math.max(0.024, hdrR * 0.62);
-        const plugZ = zPos + collectorLen * 0.36;
+        const plugZ = zPos + collectorLen * 0.40;
         const plugY = isUpper ? (hdrY + hdrR + plugH * 0.42) : (hdrY - hdrR - plugH * 0.42);
         const plugMesh = addCadMesh(radGrp, new THREE.CylinderGeometry(plugR, plugR, plugH, 6), mats.brassValve, { edges: false });
         plugMesh.position.set(xCollector, plugY, plugZ);
@@ -3413,6 +3445,27 @@ function buildTransformer(spec, reframeCamera = false) {
           `Bank #${b + 1} · Brass hex ${isUpper ? 'air-bleed vent' : 'oil-drain'} plug · IS 2026`,
           'Cooling'
         );
+
+        // 5. Dual Welded Radiator Bank Lifting Eyes on Upper Collector Header (for site crane handling)
+        if (isUpper) {
+          const eyeR = Math.max(0.022, hdrR * 0.56);
+          const eyeTubeR = Math.max(0.006, hdrR * 0.16);
+          const eyePedH = Math.max(0.016, hdrR * 0.36);
+          for (const zSign of [-1, 1]) {
+            const eyeZ = zPos + zSign * (collectorLen * 0.24);
+            const eyeGrp = new THREE.Group();
+            eyeGrp.position.set(xCollector, hdrY + hdrR, eyeZ);
+            const eyePed = addCadMesh(eyeGrp, new THREE.BoxGeometry(eyeTubeR * 2.4, eyePedH, eyeR * 1.4), mats.coreClamp, { edges: false });
+            eyePed.position.y = eyePedH * 0.42;
+            const eyeRing = new THREE.Mesh(new THREE.TorusGeometry(eyeR * 0.72, eyeTubeR, 10, 18), mats.coreClamp);
+            eyeRing.rotation.y = Math.PI / 2;
+            eyeRing.position.y = eyePedH + eyeR * 0.58;
+            eyeRing.castShadow = true;
+            eyeGrp.add(eyeRing);
+            tagPart(eyeGrp, `Radiator Bank Lifting Eye (${sideLabel})`, `Bank #${b + 1} · Welded crane handling lug on upper header`, 'Cooling');
+            radGrp.add(eyeGrp);
+          }
+        }
       }
 
       for (let f = 0; f < radFinsDraw; f++) {
@@ -3421,6 +3474,24 @@ function buildTransformer(spec, reframeCamera = false) {
         const fin = addCadMesh(radGrp, new THREE.BoxGeometry(radDepth, finDrawH, finThk), mats.radSteel);
         fin.position.set(xBase, tankBaseY + tankH * 0.5, finZ);
         tagPart(fin, `Pressed-Steel Radiator Bank #${b + 1} (${sideLabel})`, `${radFinsActual} Fins · ${Math.round(radDepth * 1000)} × ${Math.round(radH * 1000)} mm C-C · ${cooling}`, 'Cooling');
+      }
+
+      // 6. Horizontal Anti-Vibration Fin Tie-Bars (upper & lower flat-bar stiffeners across inner & outer fin edges)
+      const tieBarH = Math.max(0.022, Math.min(0.036, radH * 0.024));
+      const tieBarT = Math.max(0.007, hdrR * 0.18);
+      const tieBarLen = finSpanZ + Math.max(0.022, tieBarT * 2.4);
+      for (const yMul of [0.33, -0.33]) {
+        const tieY = tankBaseY + tankH * 0.5 + finDrawH * yMul;
+        for (const [edgeName, edgeX] of [['Outer', xFinOuter + side * (tieBarT * 0.55)], ['Inner', xFinInner - side * (tieBarT * 0.55)]]) {
+          const tieBar = addCadMesh(radGrp, new THREE.BoxGeometry(tieBarT, tieBarH, tieBarLen), mats.coreClamp);
+          tieBar.position.set(edgeX, tieY, zPos);
+          tagPart(
+            tieBar,
+            `Anti-Vibration Fin Tie-Bar (${sideLabel})`,
+            `Bank #${b + 1} ${edgeName} ${yMul > 0 ? 'Upper' : 'Lower'} · Flat-bar fin brace (${Math.round(tieBarH * 1000)}×${Math.round(tieBarT * 1000)} mm)`,
+            'Cooling'
+          );
+        }
       }
       if (hasFans) {
         const fanR = Math.min(radH * 0.24, radSpan * 0.42);
