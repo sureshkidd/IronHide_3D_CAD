@@ -124,8 +124,6 @@
     #submitBtn:hover { opacity: .92; }
     #submitBtn:disabled { opacity: .55; cursor: not-allowed; }
 
-    .toolbar-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-
     .download-btn {
       display: inline-flex;
       align-items: center;
@@ -140,6 +138,7 @@
       cursor: pointer;
       transition: background .15s;
     }
+    .toolbar-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
     .download-btn:hover { background: #15803d; }
     .download-btn:disabled { opacity: .55; cursor: not-allowed; }
     .download-btn.dxf { background: #2563eb; }
@@ -642,7 +641,7 @@
     </div>
   </div>
 
-  <!-- ── RIGHT: PDF-Style Design Sheet, Manufacturing Tabs & 3D CAD View ── -->
+  <!-- ── RIGHT: PDF-Style Design Sheet & 3D CAD View ── -->
   <div>
     <div class="card" id="placeholderCard">
       <h2>Design Sheet, Manufacturing BOM &amp; 3D CAD Preview</h2>
@@ -653,7 +652,7 @@
 
     <div id="spinner">
       <div class="spinner-ring"></div>
-      <p style="margin-top:.8rem;font-size:.85rem;color:#64748b">Generating transformer design sheet, manufacturing BOM &amp; 3D model…</p>
+      <p style="margin-top:.8rem;font-size:.85rem;color:#64748b">Generating transformer design sheet &amp; 3D model…</p>
     </div>
 
     <div id="results">
@@ -760,7 +759,7 @@
             <line x1="3" y1="21" x2="10" y2="14"></line>
           </svg>
         </button>
-        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.9.17" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
+        <iframe id="viewer3dFrame" src="/viewer3d?embed=1&v=4.9.19" title="Optimus Prime Interactive 3D CAD Viewer"></iframe>
       </div>
     </div>
   </div>
@@ -1316,8 +1315,8 @@ function renderResults(data, reqPayload) {
 
   document.getElementById('specTable').innerHTML = `
     <tr>
-      <td class="k">Customer</td><td class="v">${escapeHtml(reqPayload.Customer || 'Standard')}</td>
-      <td class="k">Work Order</td><td class="v">${escapeHtml(reqPayload.Work_Order || 'DRAFT')}</td>
+      <td class="k">Customer</td><td class="v">${reqPayload.Customer || 'Standard'}</td>
+      <td class="k">Work Order</td><td class="v">${reqPayload.Work_Order || 'DRAFT'}</td>
       <td class="k">Date</td><td class="v">${today}</td>
     </tr>
     <tr>
@@ -1326,8 +1325,8 @@ function renderResults(data, reqPayload) {
       <td class="k">Standard BIL</td><td class="v">${spec.Standard_BIL} kV</td>
     </tr>
     <tr>
-      <td class="k">Vector Group</td><td class="v">${escapeHtml(spec.Vector_Group)} (${meta.hv_conn}/${meta.lv_conn})</td>
-      <td class="k">Cooling / Freq</td><td class="v">${escapeHtml(spec.Cooling_Type)} / ${spec.Frequency} Hz</td>
+      <td class="k">Vector Group</td><td class="v">${spec.Vector_Group} (${meta.hv_conn}/${meta.lv_conn})</td>
+      <td class="k">Cooling / Freq</td><td class="v">${spec.Cooling_Type} / ${spec.Frequency} Hz</td>
       <td class="k">% Impedance</td><td class="v">${spec.Target_Pct_Impedance} %</td>
     </tr>
     <tr>
@@ -1354,7 +1353,7 @@ function renderResults(data, reqPayload) {
       <td class="k">LV–HV Gap</td><td class="v">${hybrid.LV_to_HV_Gap.display} mm</td>
     </tr>
     <tr>
-      <td class="k">Core Grade</td><td class="v">${escapeHtml(spec.Core_Grade)} (SF ${meta.stacking_factor})</td>
+      <td class="k">Core Grade</td><td class="v">${spec.Core_Grade} (SF ${meta.stacking_factor})</td>
       <td class="k">LV Cond. Area / J</td><td class="v">${meta.lv_conductor_area_mm2} mm² · ${meta.lv_current_density_a_mm2} A/mm²</td>
       <td class="k">LV Edge Strip</td><td class="v">${hybrid.LV_Edge_Strip.display} mm</td>
     </tr>
@@ -1369,7 +1368,7 @@ function renderResults(data, reqPayload) {
     <tr>
       <td class="k">Load Loss (LL)</td><td class="v">${spec.Load_Loss.toLocaleString('en-IN')} W</td>
       <td class="k">50% Total Losses</td><td class="v">${meta.total_loss_50_w.toLocaleString('en-IN')} W</td>
-      <td class="k">Cost Model</td><td class="v">${escapeHtml(meta.cost_source)}</td>
+      <td class="k">Cost Model</td><td class="v">${meta.cost_source}</td>
     </tr>
   `;
 
@@ -1416,19 +1415,19 @@ function renderResults(data, reqPayload) {
   const wBox = document.getElementById('warningBox');
   const wList = document.getElementById('warningList');
   if (warnings && warnings.length > 0) {
-    wList.innerHTML = warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('');
+    wList.innerHTML = warnings.map(w => `<li>${w}</li>`).join('');
     wBox.style.display = 'block';
   } else {
     wBox.style.display = 'none';
   }
 
-  lastPredictData = data;
-  renderManufacturingPane(data);
-  renderThermalPane(data);
-
   document.getElementById('placeholderCard').style.display = 'none';
   document.getElementById('spinner').style.display = 'none';
   document.getElementById('results').style.display = 'block';
+
+  lastPredictData = data;
+  renderManufacturingPane(data);
+  renderThermalPane(data);
 
   const p1WinH = data.manufacturing && data.manufacturing.core ? data.manufacturing.core.window_height_mm : null;
 

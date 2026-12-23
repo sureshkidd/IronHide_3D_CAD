@@ -1036,6 +1036,7 @@ function makeMaterials(conductor) {
     tankSolid: new THREE.MeshStandardMaterial({ color: 0xb4bdc6, metalness: 0.36, roughness: 0.46 }),
     tankXray: new THREE.MeshPhysicalMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.18, roughness: 0.15, metalness: 0.1, depthWrite: false }),
     radSteel: new THREE.MeshStandardMaterial({ color: 0x9aa5b1, metalness: 0.42, roughness: 0.44 }),
+    radHeaderSteel: new THREE.MeshStandardMaterial({ color: 0x5c6b7a, metalness: 0.58, roughness: 0.34 }),
     fanDark: new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.42 }),
     porcelain: new THREE.MeshStandardMaterial({ color: 0x5c2c16, metalness: 0.12, roughness: 0.18 }),
     metalTrim: new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.88, roughness: 0.20 }),
@@ -2715,7 +2716,7 @@ function buildTransformer(spec, reframeCamera = false) {
     ? Math.max(limbSpacing * 2 + hvOuterR * 2 + coreW * 0.45, Number(p2Tank.inner_length_mm) * mmToM)
     : legacyTankW;
   const tankD = (p2Tank && Number(p2Tank.inner_width_mm) > 0)
-    ? Math.max(hvOuterR * 2 + coreW * 0.45, Number(p2Tank.inner_width_mm) * mmToM)
+    ? Math.max(hvOuterR * 2 + coreW * 0.36, Number(p2Tank.inner_width_mm) * mmToM)
     : legacyTankD;
   const tankH = (p2Tank && Number(p2Tank.inner_height_mm) > 0)
     ? Math.max(totalCoreH + coreW * 0.35, Number(p2Tank.inner_height_mm) * mmToM)
@@ -3294,19 +3295,20 @@ function buildTransformer(spec, reframeCamera = false) {
   const nbSpec = rating <= 100
     ? { label: 'NB50', odMm: 60.3 }
     : (rating <= 5000 ? { label: 'NB80', odMm: 88.9 } : { label: 'NB100', odMm: 114.3 });
-  const hdrR = Math.min(radSpan * 0.26, (nbSpec.odMm * 0.5) * mmToM);
-  const radStandoff = Math.max(0.145, wallT * 3.5 + hdrR * 2.1); // 145-190 mm exposed tank-to-fin standoff neck
-  const collectorInset = Math.min(radDepth * 0.20, Math.max(hdrR * 1.35, 0.055));
+  const hdrR = Math.min(radSpan * 0.28, (nbSpec.odMm * 0.5) * mmToM);
+  const radStandoff = Math.max(0.160, wallT * 3.5 + hdrR * 2.4); // 160-210 mm clear tank-to-fin standoff gap
   const finSpanZ = radSpan * 0.76;
-  const collectorLen = finSpanZ + Math.max(0.048, hdrR * 1.25);
+  const collectorLen = finSpanZ + Math.max(0.056, hdrR * 1.45);
+  // True C-to-C header spacing: fins terminate cleanly into upper/lower collector tubes so headers are 100% visible from Side, Front & Iso views
+  const hdrHalfCC = radH * 0.46;
+  const finDrawH = Math.max(0.22, (hdrHalfCC * 2) - hdrR * 1.15);
 
   for (const side of [-1, 1]) {
     const radGrp = side === -1 ? groups.radiatorsLeft : groups.radiatorsRight;
     const sideLabel = side === -1 ? 'Left (-X)' : 'Right (+X)';
     const xTankOuter = side * (tankW * 0.5);
-    const xFinInner = side * (tankW * 0.5 + radStandoff);
-    const xCollector = side * (tankW * 0.5 + radStandoff + collectorInset);
     const xBase = side * (tankW * 0.5 + radStandoff + radDepth * 0.5);
+    const xCollector = xBase; // Collector header centered on pressed-steel fin panel width (real PS radiator geometry)
     const neckLen = Math.abs(xCollector - xTankOuter);
     const neckMidX = (xTankOuter + xCollector) * 0.5;
     const valveX = side * (tankW * 0.5 + radStandoff * 0.50);
@@ -3316,13 +3318,13 @@ function buildTransformer(spec, reframeCamera = false) {
 
     for (let b = 0; b < banksPerSide; b++) {
       const zPos = -tankD * 0.38 + (b + 0.5) * (radZoneSpan / banksPerSide);
-      for (const yOff of [radH * 0.42, -radH * 0.42]) {
+      for (const yOff of [hdrHalfCC, -hdrHalfCC]) {
         const isUpper = yOff > 0;
         const hdrY = tankBaseY + tankH * 0.5 + yOff;
         const posLabel = isUpper ? 'Upper' : 'Lower';
 
-        // 1. Tank-to-Collector Standoff Neck Pipe (X-axis)
-        const neckPipe = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, neckLen, 16), mats.radSteel, { threshold: 35 });
+        // 1. Tank-to-Collector Standoff Neck Pipe (X-axis, completely clear above/below fin body)
+        const neckPipe = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, neckLen, 16), mats.radHeaderSteel, { threshold: 35 });
         neckPipe.rotation.z = Math.PI / 2;
         neckPipe.position.set(neckMidX, hdrY, zPos);
         tagPart(
@@ -3338,7 +3340,7 @@ function buildTransformer(spec, reframeCamera = false) {
         tankFlange.position.set(xTankOuter + side * (flangeT * 0.5), hdrY, zPos);
         tagPart(tankFlange, `Tank Radiator Mounting Flange (${sideLabel})`, `Bank #${b + 1} ${posLabel} · ${nbSpec.label} weld flange`, 'Cooling');
 
-        // 2. Exposed Flanged Wafer Butterfly Isolation Valve (centered in open standoff gap)
+        // 2. Exposed Flanged Wafer Butterfly Isolation Valve (centered in open 160-210 mm standoff gap)
         const vGrp = new THREE.Group();
         vGrp.position.set(valveX, hdrY, zPos);
 
@@ -3361,13 +3363,14 @@ function buildTransformer(spec, reframeCamera = false) {
           bBolt.position.set(0, Math.cos(ang) * boltPitchR, Math.sin(ang) * boltPitchR);
         }
 
-        // Exposed vertical stem, top notch plate & red manual shutoff lever
+        // Exposed vertical stem & red manual shutoff lever (pointing upward on upper valve, downward-outward on lower valve)
+        const stemDir = isUpper ? 1 : -1;
         const stemH = Math.max(0.055, hdrR * 1.35);
         const vStem = addCadMesh(vGrp, new THREE.CylinderGeometry(hdrR * 0.24, hdrR * 0.24, stemH, 10), mats.metalTrim, { edges: false });
-        vStem.position.set(0, hdrR * 1.28 + stemH * 0.45, 0);
+        vStem.position.set(0, stemDir * (hdrR * 1.28 + stemH * 0.45), 0);
         const leverLen = Math.max(0.11, hdrR * 2.6);
         const vLever = addCadMesh(vGrp, new THREE.BoxGeometry(Math.max(0.014, hdrR * 0.34), Math.max(0.012, hdrR * 0.28), leverLen), mats.phaseU, { edges: false });
-        vLever.position.set(0, hdrR * 1.28 + stemH * 0.92, leverLen * 0.32);
+        vLever.position.set(0, stemDir * (hdrR * 1.28 + stemH * 0.92), leverLen * 0.34);
 
         tagPart(
           vGrp,
@@ -3377,8 +3380,8 @@ function buildTransformer(spec, reframeCamera = false) {
         );
         radGrp.add(vGrp);
 
-        // 3. Full-Width Transverse Collector Header Pipe (Z-axis across all radiator fins)
-        const collector = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, collectorLen, 18), mats.radSteel, { threshold: 35 });
+        // 3. Full-Width Transverse Collector Header Pipe (Z-axis across top/bottom of all radiator fins)
+        const collector = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, collectorLen, 18), mats.radHeaderSteel, { threshold: 35 });
         collector.rotation.x = Math.PI / 2;
         collector.position.set(xCollector, hdrY, zPos);
         tagPart(
@@ -3389,17 +3392,17 @@ function buildTransformer(spec, reframeCamera = false) {
         );
 
         // Welded collector end-cap plates
-        const capT = Math.max(0.008, hdrR * 0.20);
+        const capT = Math.max(0.010, hdrR * 0.24);
         for (const zSign of [-1, 1]) {
-          const endCap = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR * 1.04, hdrR * 1.04, capT, 18), mats.coreClamp, { threshold: 35 });
+          const endCap = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR * 1.06, hdrR * 1.06, capT, 18), mats.coreClamp, { threshold: 35 });
           endCap.rotation.x = Math.PI / 2;
           endCap.position.set(xCollector, hdrY, zPos + zSign * (collectorLen * 0.5 + capT * 0.35));
           tagPart(endCap, `Collector Header End Cap (${sideLabel})`, `Bank #${b + 1} ${posLabel} · Welded blind cap`, 'Cooling');
         }
 
         // 4. Top Air-Release Vent Plug (Upper Header) / Bottom Oil Drain Plug (Lower Header)
-        const plugR = Math.max(0.011, hdrR * 0.28);
-        const plugH = Math.max(0.022, hdrR * 0.58);
+        const plugR = Math.max(0.012, hdrR * 0.30);
+        const plugH = Math.max(0.024, hdrR * 0.62);
         const plugZ = zPos + collectorLen * 0.36;
         const plugY = isUpper ? (hdrY + hdrR + plugH * 0.42) : (hdrY - hdrR - plugH * 0.42);
         const plugMesh = addCadMesh(radGrp, new THREE.CylinderGeometry(plugR, plugR, plugH, 6), mats.brassValve, { edges: false });
@@ -3415,9 +3418,9 @@ function buildTransformer(spec, reframeCamera = false) {
       for (let f = 0; f < radFinsDraw; f++) {
         const finZ = zPos + ((f / Math.max(1, radFinsDraw - 1)) - 0.5) * finSpanZ;
         const finThk = Math.max(0.007, Math.min(0.014, (radSpan * 0.72) / (radFinsDraw * 3.2)));
-        const fin = addCadMesh(radGrp, new THREE.BoxGeometry(radDepth, radH, finThk), mats.radSteel);
+        const fin = addCadMesh(radGrp, new THREE.BoxGeometry(radDepth, finDrawH, finThk), mats.radSteel);
         fin.position.set(xBase, tankBaseY + tankH * 0.5, finZ);
-        tagPart(fin, `Pressed-Steel Radiator Bank #${b + 1} (${sideLabel})`, `${radFinsActual} Fins · ${Math.round(radDepth * 1000)} × ${Math.round(radH * 1000)} mm · ${cooling}`, 'Cooling');
+        tagPart(fin, `Pressed-Steel Radiator Bank #${b + 1} (${sideLabel})`, `${radFinsActual} Fins · ${Math.round(radDepth * 1000)} × ${Math.round(radH * 1000)} mm C-C · ${cooling}`, 'Cooling');
       }
       if (hasFans) {
         const fanR = Math.min(radH * 0.24, radSpan * 0.42);
