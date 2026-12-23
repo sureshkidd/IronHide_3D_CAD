@@ -158,6 +158,14 @@ def _compute_ga_dims(
     skid_h = round(max(36.0, core_dia * 0.13))
     base_elev = rail_h + wheel_d * 0.8 + skid_h
 
+    # Standard NB radiator header sizing matching viewer3d.html (IS 2026 / IEC 60076)
+    if rating <= 100:
+        nb_label, hdr_od = "NB50", 60.3
+    elif rating <= 5000:
+        nb_label, hdr_od = "NB80", 88.9
+    else:
+        nb_label, hdr_od = "NB100", 114.3
+
     if tt_rad:
         num_banks = int(tt_rad.get("num_banks", 0))
         fins_per_bank = int(tt_rad.get("fins_per_bank", 0))
@@ -165,7 +173,7 @@ def _compute_ga_dims(
         rad_h = round(float(tt_rad.get("rad_cc_height_mm", tank_h * 0.74)))
         bank_stack_len = float(tt_rad.get("bank_stack_len_mm") or max(200.0, (fins_per_bank - 1) * 45.0 + 45.0))
         raw_proj = float(tt_rad.get("bank_projection_mm") or (panel_w + 90.0))
-        rad_standoff = max(90.0, float(flange_w) + 45.0)
+        rad_standoff = round(max(145.0, float(flange_w) + 65.0, plate_thk * 3.5 + hdr_od * 1.05))
         rad_depth = round(max(panel_w, raw_proj - 90.0))
         has_fans = bool(tt_rad.get("has_fans", "F" in cooling))
         fan_count = int(tt_rad.get("fan_count", 0))
@@ -176,13 +184,18 @@ def _compute_ga_dims(
         panel_w = 520.0 if rating > 100 else 300.0
         rad_h = round(tank_h * 0.74)
         bank_stack_len = float((fins_per_bank - 1) * 45.0 + 45.0)
-        rad_standoff = max(90.0, float(flange_w) + 45.0)
+        rad_standoff = round(max(145.0, float(flange_w) + 65.0, plate_thk * 3.5 + hdr_od * 1.05))
         rad_depth = round(panel_w)
         has_fans = "F" in cooling
         fan_count = max(2, num_banks // 2) if has_fans else 0
         fan_dia = 400.0 if rating < 5000 else 500.0
 
     banks_per_side = max(0, num_banks // 2)
+    collector_inset = round(min(rad_depth * 0.20, max(hdr_od * 0.675, 55.0)), 1)
+    collector_len = round(bank_stack_len + max(48.0, hdr_od * 0.625), 1)
+    valve_thk = round(max(38.0, hdr_od * 0.46), 1)
+    valve_flange_d = round(hdr_od * 1.62, 1)
+    valve_flange_t = round(max(12.0, hdr_od * 0.15), 1)
 
     if tt_oil:
         cons_dia = float(tt_oil.get("conservator_dia_mm", max(220.0, tank_h * 0.26)))
@@ -232,6 +245,7 @@ def _compute_ga_dims(
         f"5. CURB FLANGE STRIP  : {flange_w} mm wide x {flange_t} mm thk (perim)",
         f"6. CONSERVATOR SHELL  : 1 x DIA {round(cons_dia)} x {round(cons_len)} x {cons_thk:g} mm",
         f"7. FLANGE BOLT HOLES  : {len(flange_bolts)} x DIA {bolt_hole_d:g} mm ({bolt_size})",
+        f"8. RAD HEADERS/VALVES : {num_banks * 2}x {nb_label} (OD {hdr_od:g} mm) + {num_banks * 2}x BUTTERFLY VALVES ({rad_standoff} mm NECK)",
     ]
 
     return {
@@ -278,6 +292,13 @@ def _compute_ga_dims(
         "rad_depth": rad_depth,
         "rad_standoff": rad_standoff,
         "bank_stack_len": bank_stack_len,
+        "nb_label": nb_label,
+        "hdr_od": hdr_od,
+        "collector_inset": collector_inset,
+        "collector_len": collector_len,
+        "valve_thk": valve_thk,
+        "valve_flange_d": valve_flange_d,
+        "valve_flange_t": valve_flange_t,
         "has_fans": has_fans,
         "fan_count": fan_count,
         "fan_dia": fan_dia,
@@ -469,9 +490,18 @@ def build_transformer_dxf(
         for f_idx in range(1, n_fin_lines):
             fx = bx0 + bank_stack_len * (f_idx / n_fin_lines)
             msp.add_line((fx, rad_y0), (fx, rad_y0 + rad_h), dxfattribs={"layer": "RADIATORS"})
-        hdr_d = min(90.0, max(50.0, rad_h * 0.06))
-        msp.add_circle((bcx, rad_y0 + hdr_d * 0.7), hdr_d * 0.5, dxfattribs={"layer": "RADIATORS"})
-        msp.add_circle((bcx, rad_y0 + rad_h - hdr_d * 0.7), hdr_d * 0.5, dxfattribs={"layer": "RADIATORS"})
+        hdr_od = d["hdr_od"]
+        coll_len = d["collector_len"]
+        coll_x0 = bcx - coll_len * 0.5
+        hdr_bot_y = rad_y0 + rad_h * 0.08
+        hdr_top_y = rad_y0 + rad_h * 0.92
+        # Full-width upper & lower NB collector header pipes across all fins + vent/drain plugs
+        draw_rect(coll_x0, hdr_bot_y - hdr_od * 0.5, coll_len, hdr_od, "RADIATORS")
+        draw_rect(coll_x0, hdr_top_y - hdr_od * 0.5, coll_len, hdr_od, "RADIATORS")
+        plug_w = max(18.0, hdr_od * 0.28)
+        plug_h = max(20.0, hdr_od * 0.30)
+        draw_rect(bcx + coll_len * 0.34 - plug_w * 0.5, hdr_top_y + hdr_od * 0.5, plug_w, plug_h, "RADIATORS")
+        draw_rect(bcx + coll_len * 0.34 - plug_w * 0.5, hdr_bot_y - hdr_od * 0.5 - plug_h, plug_w, plug_h, "RADIATORS")
         if d["has_fans"]:
             fan_r = min(d["fan_dia"] * 0.5, bank_stack_len * 0.45, rad_h * 0.25)
             msp.add_circle((bcx, rad_y0 + rad_h * 0.28), fan_r, dxfattribs={"layer": "RADIATORS"})
@@ -553,15 +583,54 @@ def build_transformer_dxf(
     msp.add_line((side_cx, 0.0), (side_cx, overall_front_top + 60.0), dxfattribs={"layer": "CENTERLINES"})
 
     if banks_per_side > 0:
+        hdr_od = d["hdr_od"]
+        coll_inset = d["collector_inset"]
+        v_thk = d["valve_thk"]
+        v_fl_d = d["valve_flange_d"]
+        v_fl_t = d["valve_flange_t"]
+        hdr_bot_y = rad_y0 + rad_h * 0.08
+        hdr_top_y = rad_y0 + rad_h * 0.92
+        plug_w = max(18.0, hdr_od * 0.28)
+        plug_h = max(20.0, hdr_od * 0.30)
+
         for side in (-1, 1):
             pipe_x0 = side_cx + side * td_out * 0.5
-            fin_x0 = (side_cx + td_out * 0.5 + rad_standoff) if side == 1 else (
-                side_cx - td_out * 0.5 - rad_standoff - rad_depth
-            )
+            fin_inner_x = side_cx + side * (td_out * 0.5 + rad_standoff)
+            coll_cx = fin_inner_x + side * coll_inset
+            fin_x0 = fin_inner_x if side == 1 else (fin_inner_x - rad_depth)
             draw_rect(fin_x0, rad_y0, rad_depth, rad_h, "RADIATORS")
-            for py in (rad_y0 + 35.0, rad_y0 + rad_h - 65.0):
-                px_start = pipe_x0 if side == 1 else (pipe_x0 - rad_standoff)
-                draw_rect(px_start, py, rad_standoff, 30.0, "RADIATORS")
+
+            neck_len = abs(coll_cx - pipe_x0)
+            neck_x0 = pipe_x0 if side == 1 else coll_cx
+            valve_cx = pipe_x0 + side * (rad_standoff * 0.50)
+
+            for is_upper, py_c in ((False, hdr_bot_y), (True, hdr_top_y)):
+                # NB standoff neck pipe from tank wall to collector header center
+                draw_rect(neck_x0, py_c - hdr_od * 0.5, neck_len, hdr_od, "RADIATORS")
+                # Tank-wall weld flange
+                tfl_x0 = pipe_x0 if side == 1 else (pipe_x0 - v_fl_t)
+                draw_rect(tfl_x0, py_c - v_fl_d * 0.5, v_fl_t, v_fl_d, "RADIATORS")
+                # Exposed flanged wafer butterfly isolation valve (centered in standoff gap)
+                v_body_d = hdr_od * 1.28
+                draw_rect(valve_cx - v_thk * 0.5, py_c - v_body_d * 0.5, v_thk, v_body_d, "RADIATORS")
+                draw_rect(valve_cx - v_thk * 0.5 - v_fl_t, py_c - v_fl_d * 0.5, v_fl_t, v_fl_d, "RADIATORS")
+                draw_rect(valve_cx + v_thk * 0.5, py_c - v_fl_d * 0.5, v_fl_t, v_fl_d, "RADIATORS")
+                # Vertical valve stem + shutoff lever handle
+                stem_h = max(45.0, hdr_od * 0.68)
+                msp.add_line((valve_cx, py_c + v_body_d * 0.5), (valve_cx, py_c + v_body_d * 0.5 + stem_h), dxfattribs={"layer": "RADIATORS"})
+                lever_l = max(55.0, hdr_od * 0.75)
+                msp.add_line(
+                    (valve_cx - lever_l * 0.35, py_c + v_body_d * 0.5 + stem_h),
+                    (valve_cx + lever_l * 0.65, py_c + v_body_d * 0.5 + stem_h),
+                    dxfattribs={"layer": "RADIATORS"},
+                )
+                # Collector header end-view circle + top vent / bottom drain plug
+                msp.add_circle((coll_cx, py_c), hdr_od * 0.5, dxfattribs={"layer": "RADIATORS"})
+                if is_upper:
+                    draw_rect(coll_cx - plug_w * 0.5, py_c + hdr_od * 0.5, plug_w, plug_h, "RADIATORS")
+                else:
+                    draw_rect(coll_cx - plug_w * 0.5, py_c - hdr_od * 0.5 - plug_h, plug_w, plug_h, "RADIATORS")
+
             if d["has_fans"]:
                 fan_x = fin_x0 + rad_depth * 0.5
                 msp.add_circle(
@@ -611,15 +680,40 @@ def build_transformer_dxf(
     msp.add_line((0.0, plan_cy - cd * 0.55), (0.0, plan_cy + cd * 0.55), dxfattribs={"layer": "CENTERLINES"})
 
     if banks_per_side > 0:
+        hdr_od = d["hdr_od"]
+        coll_inset = d["collector_inset"]
+        coll_len = d["collector_len"]
+        v_thk = d["valve_thk"]
+        v_fl_d = d["valve_flange_d"]
+        v_fl_t = d["valve_flange_t"]
+        v_body_d = hdr_od * 1.28
+
         for side in (-1, 1):
+            wall_y = plan_cy + side * td_out * 0.5
+            fin_inner_y = plan_cy + side * (td_out * 0.5 + rad_standoff)
+            coll_cy = fin_inner_y + side * coll_inset
+            neck_len = abs(coll_cy - wall_y)
+            neck_y0 = wall_y if side == 1 else coll_cy
+            valve_cy = wall_y + side * (rad_standoff * 0.50)
+
             for bcx in bank_xs:
                 bx0 = bcx - bank_stack_len * 0.5
-                by0 = (plan_cy + td_out * 0.5 + rad_standoff) if side == 1 else (
-                    plan_cy - td_out * 0.5 - rad_standoff - rad_depth
-                )
+                by0 = fin_inner_y if side == 1 else (fin_inner_y - rad_depth)
                 draw_rect(bx0, by0, bank_stack_len, rad_depth, "RADIATORS")
-                py_neck = (plan_cy + td_out * 0.5) if side == 1 else (plan_cy - td_out * 0.5 - rad_standoff)
-                draw_rect(bcx - 25.0, py_neck, 50.0, rad_standoff, "RADIATORS")
+                # Full-width transverse NB collector header pipe across all fins
+                draw_rect(bcx - coll_len * 0.5, coll_cy - hdr_od * 0.5, coll_len, hdr_od, "RADIATORS")
+                # NB standoff neck pipe from tank wall to collector header
+                draw_rect(bcx - hdr_od * 0.5, neck_y0, hdr_od, neck_len, "RADIATORS")
+                # Tank-wall weld flange
+                tfl_y0 = wall_y if side == 1 else (wall_y - v_fl_t)
+                draw_rect(bcx - v_fl_d * 0.5, tfl_y0, v_fl_d, v_fl_t, "RADIATORS")
+                # Exposed flanged wafer butterfly isolation valve in standoff gap
+                draw_rect(bcx - v_body_d * 0.5, valve_cy - v_thk * 0.5, v_body_d, v_thk, "RADIATORS")
+                draw_rect(bcx - v_fl_d * 0.5, valve_cy - v_thk * 0.5 - v_fl_t, v_fl_d, v_fl_t, "RADIATORS")
+                draw_rect(bcx - v_fl_d * 0.5, valve_cy + v_thk * 0.5, v_fl_d, v_fl_t, "RADIATORS")
+                # Manual shutoff lever bar in plan view
+                lever_l = max(55.0, hdr_od * 0.75)
+                msp.add_line((bcx, valve_cy), (bcx + lever_l, valve_cy), dxfattribs={"layer": "RADIATORS"})
 
     bolt_r = d["bolt_hole_d"] * 0.5
     for bx, by in d["flange_bolts"]:

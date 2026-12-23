@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.18)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.19)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -406,7 +406,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.18 (Phase 1+2 Sync)</p>
+        <p>Parametric Transformer Visualizer · v4.9.19 (NB80 Radiator Headers)</p>
       </div>
     </div>
 
@@ -3290,33 +3290,130 @@ function buildTransformer(spec, reframeCamera = false) {
   const hasOilPump = cooling.startsWith('OF') || cooling.startsWith('OD');
   const isDirectedOil = cooling.startsWith('OD');
 
+  // Standard NB header sizing (IS 2026 / IEC 60076): NB50 (60.3 mm) <= 100 kVA, NB80 (88.9 mm) 101-5000 kVA, NB100 (114.3 mm) > 5 MVA
+  const nbSpec = rating <= 100
+    ? { label: 'NB50', odMm: 60.3 }
+    : (rating <= 5000 ? { label: 'NB80', odMm: 88.9 } : { label: 'NB100', odMm: 114.3 });
+  const hdrR = Math.min(radSpan * 0.26, (nbSpec.odMm * 0.5) * mmToM);
+  const radStandoff = Math.max(0.145, wallT * 3.5 + hdrR * 2.1); // 145-190 mm exposed tank-to-fin standoff neck
+  const collectorInset = Math.min(radDepth * 0.20, Math.max(hdrR * 1.35, 0.055));
+  const finSpanZ = radSpan * 0.76;
+  const collectorLen = finSpanZ + Math.max(0.048, hdrR * 1.25);
+
   for (const side of [-1, 1]) {
     const radGrp = side === -1 ? groups.radiatorsLeft : groups.radiatorsRight;
     const sideLabel = side === -1 ? 'Left (-X)' : 'Right (+X)';
-    const xBase = side * (tankW * 0.5 + radDepth * 0.5 + wallT * 2.5);
+    const xTankOuter = side * (tankW * 0.5);
+    const xFinInner = side * (tankW * 0.5 + radStandoff);
+    const xCollector = side * (tankW * 0.5 + radStandoff + collectorInset);
+    const xBase = side * (tankW * 0.5 + radStandoff + radDepth * 0.5);
+    const neckLen = Math.abs(xCollector - xTankOuter);
+    const neckMidX = (xTankOuter + xCollector) * 0.5;
+    const valveX = side * (tankW * 0.5 + radStandoff * 0.50);
+    const flangeR = hdrR * 1.62;
+    const flangeT = Math.max(0.012, hdrR * 0.30);
+    const valveThk = Math.max(0.038, hdrR * 0.92);
+
     for (let b = 0; b < banksPerSide; b++) {
       const zPos = -tankD * 0.38 + (b + 0.5) * (radZoneSpan / banksPerSide);
       for (const yOff of [radH * 0.42, -radH * 0.42]) {
+        const isUpper = yOff > 0;
         const hdrY = tankBaseY + tankH * 0.5 + yOff;
-        const pipe = addCadMesh(radGrp, new THREE.CylinderGeometry(coreW * 0.065, coreW * 0.065, radDepth * 0.6, 14), mats.radSteel, { threshold: 35 });
-        pipe.rotation.z = Math.PI / 2; pipe.position.set(side * (tankW * 0.5 + radDepth * 0.25), hdrY, zPos);
-        tagPart(pipe, yOff > 0 ? `Radiator Upper Header Pipe (${sideLabel})` : `Radiator Lower Header Pipe (${sideLabel})`, `Bank #${b + 1} · Oil header`, 'Cooling');
+        const posLabel = isUpper ? 'Upper' : 'Lower';
 
-        // Radiator Isolation Butterfly Valve (flange wafer body + manual shutoff lever)
-        const vX = side * (tankW * 0.5 + Math.max(wallT * 2.2, radDepth * 0.14));
+        // 1. Tank-to-Collector Standoff Neck Pipe (X-axis)
+        const neckPipe = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, neckLen, 16), mats.radSteel, { threshold: 35 });
+        neckPipe.rotation.z = Math.PI / 2;
+        neckPipe.position.set(neckMidX, hdrY, zPos);
+        tagPart(
+          neckPipe,
+          `Radiator ${posLabel} Standoff Neck (${sideLabel})`,
+          `Bank #${b + 1} · ${nbSpec.label} (Ø ${nbSpec.odMm} mm) · ${Math.round(radStandoff * 1000)} mm standoff`,
+          'Cooling'
+        );
+
+        // Tank wall weld-neck flange boss
+        const tankFlange = addCadMesh(radGrp, new THREE.CylinderGeometry(flangeR, flangeR, flangeT, 18), mats.tankSolid, { threshold: 35 });
+        tankFlange.rotation.z = Math.PI / 2;
+        tankFlange.position.set(xTankOuter + side * (flangeT * 0.5), hdrY, zPos);
+        tagPart(tankFlange, `Tank Radiator Mounting Flange (${sideLabel})`, `Bank #${b + 1} ${posLabel} · ${nbSpec.label} weld flange`, 'Cooling');
+
+        // 2. Exposed Flanged Wafer Butterfly Isolation Valve (centered in open standoff gap)
         const vGrp = new THREE.Group();
-        vGrp.position.set(vX, hdrY, zPos);
-        const vBody = addCadMesh(vGrp, new THREE.CylinderGeometry(coreW * 0.095, coreW * 0.095, coreW * 0.055, 16), mats.blueValve, { threshold: 35 });
+        vGrp.position.set(valveX, hdrY, zPos);
+
+        const vBody = addCadMesh(vGrp, new THREE.CylinderGeometry(hdrR * 1.28, hdrR * 1.28, valveThk, 18), mats.blueValve, { threshold: 35 });
         vBody.rotation.z = Math.PI / 2;
-        const vStem = addCadMesh(vGrp, new THREE.CylinderGeometry(coreW * 0.018, coreW * 0.018, coreW * 0.10, 8), mats.metalTrim, { edges: false });
-        vStem.position.set(0, coreW * 0.11, 0);
-        const vLever = addCadMesh(vGrp, new THREE.BoxGeometry(coreW * 0.024, coreW * 0.022, coreW * 0.16), mats.phaseU, { edges: false });
-        vLever.position.set(0, coreW * 0.16, coreW * 0.05);
-        tagPart(vGrp, `Radiator Isolation Butterfly Valve (${sideLabel})`, `Bank #${b + 1} ${yOff > 0 ? 'Upper' : 'Lower'} shutoff · Detachable bank maintenance · IS 2026`, 'Cooling');
+
+        // Twin companion flanges + 4× flange stud bolts clamping the wafer valve
+        for (const fSign of [-1, 1]) {
+          const compFlange = addCadMesh(vGrp, new THREE.CylinderGeometry(flangeR, flangeR, flangeT, 18), mats.metalTrim, { threshold: 35 });
+          compFlange.rotation.z = Math.PI / 2;
+          compFlange.position.x = fSign * (valveThk * 0.5 + flangeT * 0.5);
+        }
+        const boltSpan = valveThk + flangeT * 2.5;
+        const boltPitchR = flangeR * 0.80;
+        const boltRad = Math.max(0.005, hdrR * 0.13);
+        for (let k = 0; k < 4; k++) {
+          const ang = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+          const bBolt = addCadMesh(vGrp, new THREE.CylinderGeometry(boltRad, boltRad, boltSpan, 6), mats.boltSteel, { edges: false });
+          bBolt.rotation.z = Math.PI / 2;
+          bBolt.position.set(0, Math.cos(ang) * boltPitchR, Math.sin(ang) * boltPitchR);
+        }
+
+        // Exposed vertical stem, top notch plate & red manual shutoff lever
+        const stemH = Math.max(0.055, hdrR * 1.35);
+        const vStem = addCadMesh(vGrp, new THREE.CylinderGeometry(hdrR * 0.24, hdrR * 0.24, stemH, 10), mats.metalTrim, { edges: false });
+        vStem.position.set(0, hdrR * 1.28 + stemH * 0.45, 0);
+        const leverLen = Math.max(0.11, hdrR * 2.6);
+        const vLever = addCadMesh(vGrp, new THREE.BoxGeometry(Math.max(0.014, hdrR * 0.34), Math.max(0.012, hdrR * 0.28), leverLen), mats.phaseU, { edges: false });
+        vLever.position.set(0, hdrR * 1.28 + stemH * 0.92, leverLen * 0.32);
+
+        tagPart(
+          vGrp,
+          `Radiator Isolation Butterfly Valve (${sideLabel})`,
+          `Bank #${b + 1} ${posLabel} · ${nbSpec.label} Flanged Wafer Shutoff · IS 2026`,
+          'Cooling'
+        );
         radGrp.add(vGrp);
+
+        // 3. Full-Width Transverse Collector Header Pipe (Z-axis across all radiator fins)
+        const collector = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR, hdrR, collectorLen, 18), mats.radSteel, { threshold: 35 });
+        collector.rotation.x = Math.PI / 2;
+        collector.position.set(xCollector, hdrY, zPos);
+        tagPart(
+          collector,
+          `Radiator ${posLabel} Collector Header (${sideLabel})`,
+          `Bank #${b + 1} · Full-width ${nbSpec.label} (Ø ${nbSpec.odMm} mm × ${Math.round(collectorLen * 1000)} mm) across all ${radFinsActual} fins`,
+          'Cooling'
+        );
+
+        // Welded collector end-cap plates
+        const capT = Math.max(0.008, hdrR * 0.20);
+        for (const zSign of [-1, 1]) {
+          const endCap = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR * 1.04, hdrR * 1.04, capT, 18), mats.coreClamp, { threshold: 35 });
+          endCap.rotation.x = Math.PI / 2;
+          endCap.position.set(xCollector, hdrY, zPos + zSign * (collectorLen * 0.5 + capT * 0.35));
+          tagPart(endCap, `Collector Header End Cap (${sideLabel})`, `Bank #${b + 1} ${posLabel} · Welded blind cap`, 'Cooling');
+        }
+
+        // 4. Top Air-Release Vent Plug (Upper Header) / Bottom Oil Drain Plug (Lower Header)
+        const plugR = Math.max(0.011, hdrR * 0.28);
+        const plugH = Math.max(0.022, hdrR * 0.58);
+        const plugZ = zPos + collectorLen * 0.36;
+        const plugY = isUpper ? (hdrY + hdrR + plugH * 0.42) : (hdrY - hdrR - plugH * 0.42);
+        const plugMesh = addCadMesh(radGrp, new THREE.CylinderGeometry(plugR, plugR, plugH, 6), mats.brassValve, { edges: false });
+        plugMesh.position.set(xCollector, plugY, plugZ);
+        tagPart(
+          plugMesh,
+          isUpper ? `Radiator Air-Release Vent Plug (${sideLabel})` : `Radiator Bottom Drain Plug (${sideLabel})`,
+          `Bank #${b + 1} · Brass hex ${isUpper ? 'air-bleed vent' : 'oil-drain'} plug · IS 2026`,
+          'Cooling'
+        );
       }
+
       for (let f = 0; f < radFinsDraw; f++) {
-        const finZ = zPos + ((f / Math.max(1, radFinsDraw - 1)) - 0.5) * (radSpan * 0.76);
+        const finZ = zPos + ((f / Math.max(1, radFinsDraw - 1)) - 0.5) * finSpanZ;
         const finThk = Math.max(0.007, Math.min(0.014, (radSpan * 0.72) / (radFinsDraw * 3.2)));
         const fin = addCadMesh(radGrp, new THREE.BoxGeometry(radDepth, radH, finThk), mats.radSteel);
         fin.position.set(xBase, tankBaseY + tankH * 0.5, finZ);
@@ -3339,20 +3436,20 @@ function buildTransformer(spec, reframeCamera = false) {
         radGrp.add(rotor); fanBlades.push(rotor);
       }
       if (hasOilPump) {
-        const pumpY = tankBaseY + tankH * 0.5 - radH * 0.42, pumpX = side * (tankW * 0.5 + radDepth * 0.28);
-        const pumpBody = addCadMesh(radGrp, new THREE.CylinderGeometry(coreW * 0.13, coreW * 0.13, coreW * 0.16, 18), mats.blueValve, { threshold: 35 });
-        pumpBody.rotation.x = Math.PI / 2; pumpBody.position.set(pumpX, pumpY, zPos);
+        const pumpY = tankBaseY + tankH * 0.5 - radH * 0.42, pumpX = side * (tankW * 0.5 + radStandoff * 0.52);
+        const pumpBody = addCadMesh(radGrp, new THREE.CylinderGeometry(coreW * 0.11, coreW * 0.11, coreW * 0.14, 18), mats.blueValve, { threshold: 35 });
+        pumpBody.rotation.x = Math.PI / 2; pumpBody.position.set(pumpX, pumpY - hdrR * 2.2, zPos);
         tagPart(pumpBody, `Forced Oil Circulation Pump #${b + 1} (${sideLabel})`, `${cooling} glandless oil pump`, 'Cooling');
-        const motorH = coreW * 0.24;
-        const motor = addCadMesh(radGrp, new THREE.CylinderGeometry(coreW * 0.095, coreW * 0.095, motorH, 16), mats.coreClamp, { threshold: 35 });
-        motor.position.set(pumpX, pumpY + coreW * 0.12 + motorH * 0.5, zPos);
+        const motorH = coreW * 0.22;
+        const motor = addCadMesh(radGrp, new THREE.CylinderGeometry(coreW * 0.085, coreW * 0.085, motorH, 16), mats.coreClamp, { threshold: 35 });
+        motor.position.set(pumpX, pumpY - hdrR * 2.2 - coreW * 0.08 - motorH * 0.5, zPos);
         tagPart(motor, `Oil Pump Drive Motor #${b + 1} (${sideLabel})`, `${cooling} auxiliary motor`, 'Cooling');
       }
     }
     if (isDirectedOil && banksPerSide > 0) {
-      const manifoldY = tankBaseY + tankH * 0.5 - radH * 0.42, manifoldX = side * (tankW * 0.5 + radDepth * 0.28);
-      const manifold = addCadMesh(radGrp, new THREE.CylinderGeometry(coreW * 0.08, coreW * 0.08, Math.max(radZoneSpan * 1.02, coreW * 0.5), 16), mats.radSteel, { threshold: 35 });
-      manifold.rotation.x = Math.PI / 2; manifold.position.set(manifoldX, manifoldY, -tankD * 0.12);
+      const manifoldY = tankBaseY + tankH * 0.5 - radH * 0.42, manifoldX = xCollector;
+      const manifold = addCadMesh(radGrp, new THREE.CylinderGeometry(hdrR * 0.95, hdrR * 0.95, Math.max(radZoneSpan * 1.02, coreW * 0.5), 16), mats.radSteel, { threshold: 35 });
+      manifold.rotation.x = Math.PI / 2; manifold.position.set(manifoldX, manifoldY - hdrR * 2.2, -tankD * 0.12);
       tagPart(manifold, `Directed Oil Header Manifold (${sideLabel})`, 'ODAF lower winding-duct distribution header', 'Cooling');
     }
   }
