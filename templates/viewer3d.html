@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.24)</title>
+  <title>Optimus Prime — 3D Transformer CAD Viewer (v4.9.25)</title>
   <style>
     :root {
       --vp-bg: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 78%);
@@ -88,6 +88,14 @@
     .cad-dim-label.ga-dim { border-color: #0d9488; }
     .cad-dim-label.ga-dim.dim-interactive:hover {
       box-shadow: 0 4px 12px rgba(13, 148, 136, 0.34);
+    }
+    .cad-dim-label.parts-dim { border-color: #7c3aed; }
+    .cad-dim-label.parts-dim.dim-interactive:hover {
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.34);
+    }
+    .cad-dim-label.bolts-dim { border-color: #e11d48; }
+    .cad-dim-label.bolts-dim.dim-interactive:hover {
+      box-shadow: 0 4px 12px rgba(225, 29, 72, 0.34);
     }
     .cad-dim-label.dim-active {
       background: #059669 !important; color: #ffffff !important; border-color: #34d399 !important;
@@ -439,7 +447,7 @@
       </svg>
       <div>
         <h1>Optimus Prime 3D CAD</h1>
-        <p>Parametric Transformer Visualizer · v4.9.24 (Curved Pipes, Fan Guards & Brass T-Manifold)</p>
+        <p>Parametric Transformer Visualizer · v4.9.25 (IEC 60137 Bushings, Cover-Rim Conservator & Full Part/Bolt Dims)</p>
       </div>
     </div>
 
@@ -583,13 +591,15 @@
       <button type="button" class="close-ribbon-btn" id="closeCogBtn" title="Hide CoG & Rigging overlay">✕</button>
     </div>
 
-    <!-- DIMENSION SET SELECTOR BAR (ACTIVE PART / EXTERNAL GA / BOTH) -->
+    <!-- DIMENSION SET SELECTOR BAR (ACTIVE / GA / PARTS / BOLTS & HOLES / ALL) -->
     <div class="dims-bar" id="dimsBar" aria-label="3D Dimension Set Selector">
       <span class="ctrl-label">Dims</span>
       <button type="button" class="tbtn" data-dim-set="active" title="Show Core & Winding active-part dimensions">Active Part</button>
       <button type="button" class="tbtn" data-dim-set="ga" title="Show External GA dimensions (Tank L×W×H, Overall HV Tip H, Radiator Depth)">External GA</button>
-      <button type="button" class="tbtn active" data-dim-set="both" title="Show both Active-Part and External GA dimensions">Both</button>
-      <span class="measure-status">Click any pill to highlight its 3D part</span>
+      <button type="button" class="tbtn active" data-dim-set="both" title="Show Active-Part + External GA dimensions">Active + GA</button>
+      <button type="button" class="tbtn" data-dim-set="parts" title="Show all sub-assembly dimensions (Conservator, Bushings, Radiators, Cabinets, Skid/Rollers, PRD, Manhole)">Parts &amp; Fittings</button>
+      <button type="button" class="tbtn" data-dim-set="bolts" title="Show Bolts, Flange PCDs, Hole Diameters & Tank Cutouts">Bolts &amp; Holes</button>
+      <button type="button" class="tbtn" data-dim-set="all" title="Show every dimension set simultaneously">All</button>
       <button type="button" class="close-ribbon-btn" id="closeDimsBtn" title="Hide 3D dimensions">✕</button>
     </div>
 
@@ -735,6 +745,15 @@
             </tr>
           </thead>
           <tbody id="tankPlateBody"></tbody>
+        </table>
+        <div class="bay-subhead">Fasteners, Flange PCDs &amp; Hole Drilling Schedule</div>
+        <table class="bay-table">
+          <thead>
+            <tr>
+              <th>Joint / Feature</th><th>Qty</th><th>Bolt / Hole</th><th>PCD / Pitch / Cutout</th>
+            </tr>
+          </thead>
+          <tbody id="tankFastenerBody"></tbody>
         </table>
       </div>
       <div class="bay-footer">
@@ -996,6 +1015,7 @@ let clearanceZoneMeshes = [];
 let dimCallouts = [];
 let selectedDimId = null;
 let hvBushingObjects = [];
+let partHighlightRefs = {};
 let highlightedExternalMeshes = [];
 let activeSceneMats = null;
 let modelBounds = { center: new THREE.Vector3(0, 1.2, 0), focusY: 0.9, radius: 3.5, scaleUnit: 1.0, tankH: 2.0 };
@@ -1006,9 +1026,13 @@ const windingDimLineMat = new THREE.LineBasicMaterial({ color: 0xd97706, transpa
 const dimLineActiveMat = new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 1.0, depthTest: false });
 const dimLineDimmedMat = new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.24, depthTest: false });
 const gaDimLineMat = new THREE.LineBasicMaterial({ color: 0x0d9488, transparent: true, opacity: 0.94, depthTest: false });
+const partsDimLineMat = new THREE.LineBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.94, depthTest: false });
+const boltsDimLineMat = new THREE.LineBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.94, depthTest: false });
 const dimDotCoreMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8, depthTest: false });
 const dimDotWindingMat = new THREE.MeshBasicMaterial({ color: 0xd97706, depthTest: false });
 const dimDotGaMat = new THREE.MeshBasicMaterial({ color: 0x0d9488, depthTest: false });
+const dimDotPartsMat = new THREE.MeshBasicMaterial({ color: 0x7c3aed, depthTest: false });
+const dimDotBoltsMat = new THREE.MeshBasicMaterial({ color: 0xe11d48, depthTest: false });
 const dimDotActiveMat = new THREE.MeshBasicMaterial({ color: 0x10b981, depthTest: false });
 const dimDotDimmedMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.28, depthTest: false });
 const scaleLineMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.92 });
@@ -1040,7 +1064,7 @@ const _measureProtectedMats = new Set([
   measureDotDistMat, measureDotAngleMat, measureSnapDotMat,
   cogCrossMat, cogPlumbMat, cogSlingPassMat, cogSlingWarnMat,
   cogUntankMat, cogSphereMat, cogLugMat, cogJackMat, cogHookMat,
-  gaDimLineMat, dimLineActiveMat, dimLineDimmedMat, dimDotCoreMat, dimDotWindingMat, dimDotGaMat, dimDotActiveMat, dimDotDimmedMat,
+  gaDimLineMat, partsDimLineMat, boltsDimLineMat, dimLineActiveMat, dimLineDimmedMat, dimDotCoreMat, dimDotWindingMat, dimDotGaMat, dimDotPartsMat, dimDotBoltsMat, dimDotActiveMat, dimDotDimmedMat,
 ]);
 
 // ---------------------------------------------------------------------------
@@ -1728,6 +1752,41 @@ function computeTankAndClearancePlan(spec, geom) {
     ? Math.round(p2.weights_summary_kg.total_approx_filled_weight_kg)
     : totalGrossWeightKg;
 
+  // Standardized IS 2026 / IEC 60076 Fastener, Flange PCD & Hole Drilling Schedule
+  const coverBoltM = rating < 500 ? 12 : (rating < 10000 ? 16 : 20);
+  const coverHoleMm = coverBoltM + 2;
+  const coverPerimMm = 2 * (coverW + coverD);
+  const coverBoltPitchMm = Math.round(coverPerimMm / Math.max(1, geom.boltCount));
+  const hvTurretBolts = hvKv < 60 ? 6 : 8;
+  const hvTurretBoltM = hvKv >= 110 ? 16 : 12;
+  const hvTurretCutoutMm = Math.round(geom.hvRadius * (hvKv >= 60 ? 2.8 : 2.3) * 1000);
+  const hvTurretPcdMm = Math.round(hvTurretCutoutMm + hvTurretBoltM * 3.2);
+  const nbOdMm = rating <= 100 ? 60.3 : (rating <= 5000 ? 88.9 : 114.3);
+  const nbLbl = rating <= 100 ? 'NB50' : (rating <= 5000 ? 'NB80' : 'NB100');
+  const radBoltM = rating <= 100 ? 12 : 16;
+  const radFlangePcdMm = Math.round(nbOdMm * 1.48);
+  const consCapPcdMm = Math.round((geom.consR || 0.25) * 1.96 * 1000);
+  const drainPortMm = rating < 500 ? 25 : (rating < 5000 ? 40 : 50);
+  const earthBoltM = rating < 1000 ? 12 : 16;
+
+  const fasteners = [
+    { joint: 'Top Cover Flange Perimeter', qty: `${geom.boltCount}×`, spec: `M${coverBoltM} · Ø${coverHoleMm} mm`, detail: `Pitch ~${coverBoltPitchMm} mm · ${coverW}×${coverD}` },
+    { joint: `HV Bushing Turrets (${3 + (geom.hasHvNeutral ? 1 : 0)}×)`, qty: `${(3 + (geom.hasHvNeutral ? 1 : 0)) * hvTurretBolts}×`, spec: `M${hvTurretBoltM} · Ø${hvTurretBoltM + 2} mm`, detail: `${hvTurretBolts}/flange · PCD Ø${hvTurretPcdMm} · Cutout Ø${hvTurretCutoutMm}` },
+    { joint: `Radiator Valve Flanges (${nbLbl})`, qty: `${geom.banksPerSide * 4 * 4}×`, spec: `M${radBoltM} · Ø${radBoltM + 2} mm`, detail: `4/valve · PCD Ø${radFlangePcdMm} · Bore Ø${nbOdMm}` },
+    { joint: 'Conservator End Covers (2×)', qty: '24×', spec: 'M12 · Ø14 mm', detail: `12/cap · PCD Ø${consCapPcdMm} mm` },
+    { joint: 'Conservator Cover-Rim Legs (2×)', qty: '8×', spec: 'M12 · Ø14 mm', detail: '4/footplate on top cover rim' },
+    { joint: 'Buchholz & Feed Pipe Flanges', qty: '20×', spec: 'M12 · Ø14 mm', detail: '2× 6-bolt ends + 2× 4-bolt relay' },
+    { joint: 'Bottom Drain T-Manifold Flange', qty: '4×', spec: 'M12 · Ø14 mm', detail: `Port Ø${drainPortMm} mm · PCD Ø${Math.round(drainPortMm * 2.1)}` },
+    { joint: 'Diagonal Earthing Pads (2×)', qty: '4×', spec: `M${earthBoltM} · Ø${earthBoltM + 2} mm`, detail: '2 holes/pad · Front-L & Rear-R' },
+  ];
+  if (rating >= 500) {
+    const manDiaMm = Math.round(Math.max(0.08, Math.min(0.22, (coreWidthMm * 0.001) * 0.24)) * 2000);
+    fasteners.splice(1, 0, {
+      joint: 'Inspection Manhole Cover', qty: '10×', spec: 'M12 · Ø14 mm',
+      detail: `PCD Ø${Math.round(manDiaMm * 0.84)} · Hatch Ø${manDiaMm} mm`,
+    });
+  }
+
   return {
     workOrder: spec.workOrder || 'DRAFT', ratingKva: rating,
     tankW, tankD, tankH, coverW, coverD, plateThk, railGaugeMm, wheelDiaMm,
@@ -1736,7 +1795,12 @@ function computeTankAndClearancePlan(spec, geom) {
     accessoriesMassKg, accessoryBreakdown, totalGrossWeightKg: syncedGrossKg,
     passCount: checks.filter(c => c.status === 'PASS').length,
     clashCount: checks.filter(c => c.status === 'CLASH').length,
-    totalChecks: checks.length, checks, plates,
+    totalChecks: checks.length, checks, plates, fasteners,
+    boltMeta: {
+      coverBoltM, coverHoleMm, coverBoltPitchMm, hvTurretBolts, hvTurretBoltM,
+      hvTurretCutoutMm, hvTurretPcdMm, nbLbl, nbOdMm, radBoltM, radFlangePcdMm,
+      consCapPcdMm, drainPortMm, earthBoltM,
+    },
   };
 }
 
@@ -1807,6 +1871,14 @@ function renderTankBayUI(plan) {
       <td>${p.part}</td><td>${p.qty}</td><td>${p.sizeStr}</td><td>${p.massKg.toLocaleString('en-IN')}</td>
     </tr>
   `).join('');
+  const fBody = document.getElementById('tankFastenerBody');
+  if (fBody && plan.fasteners) {
+    fBody.innerHTML = plan.fasteners.map((f) => `
+      <tr>
+        <td>${f.joint}</td><td>${f.qty}</td><td>${f.spec}</td><td>${f.detail}</td>
+      </tr>
+    `).join('');
+  }
   selectClearanceZone(selectedClearanceIdx >= plan.checks.length ? -1 : selectedClearanceIdx);
 }
 
@@ -1829,6 +1901,10 @@ function exportTankBomCsv() {
   lines.push(['MS SHEET-METAL CNC CUT-LIST']);
   lines.push(['Part_Name', 'Qty', 'Dimensions_LxWxT_mm', 'Mass_kg', 'Fabrication_Notes']);
   for (const pl of p.plates) lines.push([`"${pl.part}"`, pl.qty, pl.sizeStr, pl.massKg, `"${pl.notes}"`]);
+  lines.push([]);
+  lines.push(['FASTENERS, FLANGE PCDS & HOLE DRILLING SCHEDULE']);
+  lines.push(['Joint_Or_Feature', 'Qty', 'Bolt_And_Hole_Size', 'PCD_Pitch_And_Cutout']);
+  for (const f of (p.fasteners || [])) lines.push([`"${f.joint}"`, f.qty, `"${f.spec}"`, `"${f.detail}"`]);
   downloadCsv(lines, `Optimus_Prime_Tank_Fabrication_${Math.round(p.ratingKva)}kVA_${p.workOrder}.csv`);
 }
 
@@ -1987,10 +2063,18 @@ function selectDimCallout(dimId) {
     clearWindingSelection(true);
     if (entry.target.part === 'tank') {
       highlightExternalObjects([groups.tank, groups.cover]);
+    } else if (entry.target.part === 'cover') {
+      highlightExternalObjects([groups.cover]);
     } else if (entry.target.part === 'radiators') {
       highlightExternalObjects([groups.radiatorsLeft, groups.radiatorsRight]);
     } else if (entry.target.part === 'bushings') {
       highlightExternalObjects(hvBushingObjects.length > 0 ? hvBushingObjects : [groups.bushings]);
+    } else if (entry.target.part === 'marshallingBox') {
+      highlightExternalObjects([groups.marshallingBox]);
+    } else if (entry.target.part === 'oltcCabinet') {
+      highlightExternalObjects([groups.oltcCabinet]);
+    } else if (partHighlightRefs[entry.target.part] && partHighlightRefs[entry.target.part].length > 0) {
+      highlightExternalObjects(partHighlightRefs[entry.target.part]);
     }
   }
   applyDimCalloutVisuals();
@@ -2008,12 +2092,20 @@ function addDimCallout(parent, pStart, pEnd, labelPos, textOrFn, isWinding = fal
   const id = opts.id || `dim_${dimCallouts.length}`;
   const formatLabel = typeof textOrFn === 'function' ? textOrFn : () => String(textOrFn);
   const target = opts.target || null;
-  const styleKind = opts.styleKind || (isWinding ? 'winding' : 'core'); // 'core' | 'winding' | 'ga'
+  const styleKind = opts.styleKind || (isWinding ? 'winding' : 'core'); // 'core' | 'winding' | 'ga' | 'parts' | 'bolts'
   const tickLen = opts.tickLen || 0.028;
   const dotR = opts.dotR || Math.max(0.008, tickLen * 0.34);
 
-  const defaultLineMat = styleKind === 'ga' ? gaDimLineMat : (styleKind === 'winding' ? windingDimLineMat : dimLineMat);
-  const defaultDotMat = styleKind === 'ga' ? dimDotGaMat : (styleKind === 'winding' ? dimDotWindingMat : dimDotCoreMat);
+  const defaultLineMat =
+    styleKind === 'ga' ? gaDimLineMat :
+    styleKind === 'parts' ? partsDimLineMat :
+    styleKind === 'bolts' ? boltsDimLineMat :
+    (styleKind === 'winding' ? windingDimLineMat : dimLineMat);
+  const defaultDotMat =
+    styleKind === 'ga' ? dimDotGaMat :
+    styleKind === 'parts' ? dimDotPartsMat :
+    styleKind === 'bolts' ? dimDotBoltsMat :
+    (styleKind === 'winding' ? dimDotWindingMat : dimDotCoreMat);
 
   // Build span line + perpendicular end ticks + angled leader line from midpoint to label pill
   const spanVec = new THREE.Vector3().subVectors(pEnd, pStart);
@@ -2051,7 +2143,11 @@ function addDimCallout(parent, pStart, pEnd, labelPos, textOrFn, isWinding = fal
   }
 
   const div = document.createElement('div');
-  const kindCls = styleKind === 'ga' ? 'cad-dim-label ga-dim' : (styleKind === 'winding' ? 'cad-dim-label winding-dim' : 'cad-dim-label');
+  const kindCls =
+    styleKind === 'ga' ? 'cad-dim-label ga-dim' :
+    styleKind === 'parts' ? 'cad-dim-label parts-dim' :
+    styleKind === 'bolts' ? 'cad-dim-label bolts-dim' :
+    (styleKind === 'winding' ? 'cad-dim-label winding-dim' : 'cad-dim-label');
   div.className = `${kindCls}${target ? ' dim-interactive' : ''}`;
   div.textContent = formatLabel();
   if (target) {
@@ -2092,6 +2188,22 @@ function addBentPipe(parent, points, radius, mat, opts = {}) {
   const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', tension);
   const geo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
   return addCadMesh(parent, geo, mat, { edges: false, castShadow: true });
+}
+
+function getIec60137BushingHeightM(kv) {
+  // IEC 60137 / IS 2099 realistic air-side nominal height (m) by line voltage class
+  const pts = [
+    [0.433, 0.14], [1.1, 0.18], [3.3, 0.25], [6.6, 0.30], [11, 0.38],
+    [22, 0.48], [33, 0.62], [66, 1.08], [110, 1.62], [132, 1.88], [220, 2.70], [400, 3.85],
+  ];
+  if (kv <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (kv <= pts[i][0]) {
+      const t = (kv - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]);
+      return pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1]);
+    }
+  }
+  return pts[pts.length - 1][1] + (kv - 400) * 0.008;
 }
 
 function buildBushing(height, radius, sheds, opts, mats) {
@@ -2879,7 +2991,7 @@ function toggleCogOverlay(forceState) {
 function buildTransformer(spec, reframeCamera = false) {
   clearAllMeasurements();
   disposeGroup(rootGroup);
-  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = []; dimCallouts = []; selectedDimId = null; hvBushingObjects = []; highlightedExternalMeshes = [];
+  fanBlades = []; cadEdgeLines = []; corePacketMeshes = []; windingSelectableMeshes = []; clearanceZoneMeshes = []; dimCallouts = []; selectedDimId = null; hvBushingObjects = []; partHighlightRefs = { conservator: [], lvTerminals: [], drainManifold: [], prd: [], manhole: [], skidRollers: [], earthingPads: [], buchholz: [] }; highlightedExternalMeshes = [];
 
   const mats = makeMaterials(spec.conductor);
   activeSceneMats = mats;
@@ -2984,7 +3096,7 @@ function buildTransformer(spec, reframeCamera = false) {
     marshallingBox: new THREE.Group(), oltcCabinet: new THREE.Group(),
     radiatorsLeft: new THREE.Group(), radiatorsRight: new THREE.Group(),
     bushings: new THREE.Group(), coreDims: new THREE.Group(),
-    windingDims: new THREE.Group(), gaDims: new THREE.Group(), leadLabels: new THREE.Group(), cogMarker: new THREE.Group(),
+    windingDims: new THREE.Group(), gaDims: new THREE.Group(), partsDims: new THREE.Group(), boltsDims: new THREE.Group(), leadLabels: new THREE.Group(), cogMarker: new THREE.Group(),
     clearanceZones: new THREE.Group(), scaleRuler: new THREE.Group(),
   };
   Object.values(groups).forEach(g => rootGroup.add(g));
@@ -3269,13 +3381,11 @@ function buildTransformer(spec, reframeCamera = false) {
     windingSelectableMeshes.push({ mesh: hvLead, defaultMat: mats.busbar, layerKey: 'hv_leads', limbIdx: i });
   }
 
-  // Precompute IEC 60076-3 / IS 2026-3 compliant HV Neutral (1N) turret coordinates
+  // Precompute IEC 60137 / IS 2099 realistic HV bushing heights & IEC 60076-3 HV Neutral (1N) coordinates
   const isCondenserHv = hvKv >= 60, isEHV = hvKv >= 110, isDistHv = hvKv < 60;
-  const hvHeight = isDistHv
-    ? Math.max(coreW * 1.05, Math.min(tankH * 0.85, (0.30 + Math.sqrt(hvKv) * 0.11) * (coreW / 0.38)))
-    : Math.max(coreW * 1.25, Math.min(tankH * 1.4, (0.38 + Math.sqrt(hvKv) * 0.15) * (coreW / 0.38)));
-  const hvRadius = Math.max(0.032, coreW * (isCondenserHv ? 0.145 : 0.122));
-  const hvSheds = hvKv >= 220 ? 22 : (hvKv >= 110 ? 18 : (hvKv >= 60 ? 14 : (hvKv >= 22 ? 9 : 6)));
+  const hvHeight = getIec60137BushingHeightM(hvKv);
+  const hvRadius = Math.max(0.026, Math.min(0.115, 0.024 + Math.sqrt(hvKv) * 0.0046));
+  const hvSheds = hvKv >= 220 ? 22 : (hvKv >= 110 ? 17 : (hvKv >= 60 ? 13 : (hvKv >= 22 ? 9 : 6)));
   const hvShiftX = hasHvNeutral ? (isEHV ? -coreW * 0.18 : -coreW * 0.32) : 0;
 
   let hvNeutralTarget = null;
@@ -3403,10 +3513,12 @@ function buildTransformer(spec, reframeCamera = false) {
     const skid = addCadMesh(groups.tank, new THREE.BoxGeometry(tankW * 1.04, skidBeamH, coreW * 0.24), mats.tankSolid);
     skid.position.set(0, skidBottomY + skidBeamH * 0.5, sz);
     tagPart(skid, 'Base Skid Channel', `ISMC Underbase · Length ${Math.round(tankW * 1.04 * 1000)} mm`, 'Tank & Structure');
+    partHighlightRefs.skidRollers.push(skid);
     for (const wx of wheelXs) {
       const wheel = addCadMesh(groups.tank, new THREE.CylinderGeometry(wheelR, wheelR, coreW * 0.11, 24), mats.metalTrim, { threshold: 35 });
       wheel.rotation.x = Math.PI / 2; wheel.position.set(wx, wheelCenterY, sz);
       tagPart(wheel, 'Bi-Directional Roller Wheel', `Ø ${wheelDiaMmLbl} mm · Gauge ${railGaugeMmLbl} mm`, 'Tank & Structure');
+      partHighlightRefs.skidRollers.push(wheel);
       for (const fSign of [-1, 1]) {
         const wFlange = new THREE.Mesh(new THREE.CylinderGeometry(wheelR * 1.16, wheelR * 1.16, coreW * 0.018, 24), mats.coreClamp);
         wFlange.rotation.x = Math.PI / 2; wFlange.position.set(wx, wheelCenterY, sz + fSign * (coreW * 0.062));
@@ -3528,6 +3640,7 @@ function buildTransformer(spec, reframeCamera = false) {
     dEndCap.position.z = drainLen + drainR * 0.32;
 
     tagPart(drainGrp, 'Bottom Oil Drain Valve & Brass T-Manifold', 'Flanged brass gate valve + T-manifold with vertical oil-sampling / moisture-probe port & hex end-cap · IS 2026', 'Tank & Structure');
+    partHighlightRefs.drainManifold.push(drainGrp);
     groups.tank.add(drainGrp);
 
     // Top Oil Filter Valve (IS 2026: diagonally opposite bottom drain valve for hot-oil circulation & dehydration)
@@ -3558,6 +3671,7 @@ function buildTransformer(spec, reframeCamera = false) {
         eBolt.position.set(bx, 0, ec.zDir * earthD * 0.55);
       }
       tagPart(eGrp, `Tank Earthing Pad (${ec.label})`, '2× M12/M16 diagonal grounding boss · IS 2026 / IEC 60076', 'Tank & Structure');
+      partHighlightRefs.earthingPads.push(eGrp);
       groups.tank.add(eGrp);
     }
 
@@ -3613,6 +3727,12 @@ function buildTransformer(spec, reframeCamera = false) {
     boltPositions.push([-bxEdge, z], [bxEdge, z]);
   }
 
+  const manR = Math.max(0.08, Math.min(0.22, coreW * 0.24)), manX = -tankW * 0.36, manZ = tankD * 0.05;
+  const prdR = Math.max(0.055, Math.min(0.11, tankW * 0.032));
+  const prdH = Math.max(0.13, prdR * 2.45);
+  const prdX = -limbSpacing * 0.45 + hvShiftX;
+  const prdZ = tankD * 0.02;
+
   if (tankMode !== 'xray') {
     const boltR = Math.max(0.007, coreW * 0.024), boltH = Math.max(0.008, coverT * 0.65);
     const boltInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(boltR, boltR, boltH, 6), mats.boltSteel, boltPositions.length);
@@ -3624,18 +3744,14 @@ function buildTransformer(spec, reframeCamera = false) {
     boltInst.instanceMatrix.needsUpdate = true; groups.cover.add(boltInst);
 
     if (rating >= 500) {
-      const manR = Math.max(0.08, coreW * 0.20), manX = -tankW * 0.36, manZ = tankD * 0.05;
       const manhole = addCadMesh(groups.cover, new THREE.CylinderGeometry(manR, manR, coverT * 0.8, 24), mats.tankSolid, { threshold: 35 });
       manhole.position.set(manX, coverY + coverT + coverT * 0.4, manZ);
       tagPart(manhole, 'Inspection Manhole Cover', `Ø ${Math.round(manR * 2000)} mm bolted internal access hatch`, 'Tank & Structure');
+      partHighlightRefs.manhole.push(manhole);
       buildBoltRing(groups.cover, manR * 0.84, coverY + coverT * 1.95, 10, boltR * 0.85, boltH * 0.85, mats.boltSteel, manZ, manX);
     }
 
     // Pressure Relief Device (PRD) in open cover bay between 1U & 1V (clear of 1W, LV row & manhole)
-    const prdR = Math.max(0.048, coreW * 0.13);
-    const prdH = Math.max(0.11, coreW * 0.34);
-    const prdX = -limbSpacing * 0.45 + hvShiftX;
-    const prdZ = tankD * 0.02;
     const prdGrp = new THREE.Group();
     prdGrp.position.set(prdX, coverY + coverT, prdZ);
 
@@ -3653,6 +3769,7 @@ function buildTransformer(spec, reframeCamera = false) {
     prdCowl.position.set(0, prdH * 0.42, -prdR * 0.75);
 
     tagPart(prdGrp, 'Pressure Relief Device (PRD)', `Ø ${Math.round(prdR * 2000)} mm spring-loaded vent + trip flag · Open bay (1U–1V) · IS 2026`, 'Controls');
+    partHighlightRefs.prd.push(prdGrp);
     groups.cover.add(prdGrp);
   }
 
@@ -4004,11 +4121,11 @@ function buildTransformer(spec, reframeCamera = false) {
 
       const bank1 = buildLvBusDuctBank(eachW, ductH, ductD, b1Labels, bColors, mats, groups.leadLabels, new THREE.Vector3(-offsetX, ductY, ductZ), tiltX);
       tagPart(bank1, 'LV-1 High-Current Bus-Duct (2u–2w)', `${lvKv} kV · ${currentWindingPlan.lvLinePerSecA.toLocaleString('en-IN')} A · Copper Palm Flags`, 'Terminals');
-      bank1.position.set(-offsetX, ductY, ductZ); bank1.rotation.x = tiltX; groups.bushings.add(bank1);
+      bank1.position.set(-offsetX, ductY, ductZ); bank1.rotation.x = tiltX; groups.bushings.add(bank1); partHighlightRefs.lvTerminals.push(bank1);
 
       const bank2 = buildLvBusDuctBank(eachW, ductH, ductD, b2Labels, bColors, mats, groups.leadLabels, new THREE.Vector3(offsetX, ductY, ductZ), tiltX);
       tagPart(bank2, 'LV-2 High-Current Bus-Duct (3u–3w)', `${lvKv} kV · ${currentWindingPlan.lvLinePerSecA.toLocaleString('en-IN')} A · Copper Palm Flags`, 'Terminals');
-      bank2.position.set(offsetX, ductY, ductZ); bank2.rotation.x = tiltX; groups.bushings.add(bank2);
+      bank2.position.set(offsetX, ductY, ductZ); bank2.rotation.x = tiltX; groups.bushings.add(bank2); partHighlightRefs.lvTerminals.push(bank2);
 
       currentTerminalSummary = `${hvCountStr} · ${b1Labels.length + b2Labels.length} LV Flags (2×Bus-Duct)`;
     } else {
@@ -4016,7 +4133,7 @@ function buildTransformer(spec, reframeCamera = false) {
       const colors = hasLvNeutral ? ['#dc2626', '#d97706', '#2563eb', '#1e293b'] : ['#dc2626', '#d97706', '#2563eb'];
       const bank = buildLvBusDuctBank(tankW * 0.62, ductH, ductD, labels, colors, mats, groups.leadLabels, new THREE.Vector3(0, ductY, ductZ), tiltX);
       tagPart(bank, `LV High-Current Bus-Duct (${labels.join('–')})`, `${lvKv} kV · ${currentWindingPlan.lvLinePerSecA.toLocaleString('en-IN')} A · Copper Palm Flags`, 'Terminals');
-      bank.position.set(0, ductY, ductZ); bank.rotation.x = tiltX; groups.bushings.add(bank);
+      bank.position.set(0, ductY, ductZ); bank.rotation.x = tiltX; groups.bushings.add(bank); partHighlightRefs.lvTerminals.push(bank);
 
       currentTerminalSummary = `${hvCountStr} · ${labels.length} LV Flags (Bus-Duct)`;
     }
@@ -4050,7 +4167,7 @@ function buildTransformer(spec, reframeCamera = false) {
         const bx = limbXs[i] * 0.72 + lvShiftX;
         const b = buildBushing(lvHeight, lvRadius, lvSheds, { isCopperPalm: lvKv <= 1.1,isDistribution: lvKv <= 1.1 }, mats);
         tagPart(b, `LV Bushing ${PHASE_SPECS[i].lvLead} (${PHASE_SPECS[i].label})`, `${lvKv} kV · ${lvSheds} Sheds`, 'Terminals');
-        b.position.set(bx, bushTopY, lvZ); groups.bushings.add(b);
+        b.position.set(bx, bushTopY, lvZ); groups.bushings.add(b); partHighlightRefs.lvTerminals.push(b);
         addLeadBadge(groups.leadLabels, new THREE.Vector3(bx, bushTopY + lvHeight * 1.18, lvZ), PHASE_SPECS[i].lvLead, PHASE_SPECS[i].cssColor);
       }
       if (hasLvNeutral) {
@@ -4070,7 +4187,9 @@ function buildTransformer(spec, reframeCamera = false) {
   const consR = (p2Oil && Number(p2Oil.conservator_dia_mm) > 0)
     ? Math.max(0.11, Math.min(tankH * 0.24, Number(p2Oil.conservator_dia_mm) * 0.5 * mmToM))
     : Math.max(0.14, Math.min(tankH * 0.20, Math.sqrt((0.085 * tankW * tankD * tankH) / (Math.PI * consL))));
-  const consX = -(tankW * 0.5 + flangeOverhang + consR * 1.15), consY = bushTopY + tankH * 0.46, consZ = -tankD * 0.08;
+  // Lower realistic conservator height (~280-680 mm clearance above cover) & compact overhang so cover-rim legs clear -X radiators
+  const consClearH = Math.max(0.28, Math.min(0.68, tankH * 0.22));
+  const consX = -(tankW * 0.5 + flangeOverhang + consR * 0.72), consY = bushTopY + consR + consClearH, consZ = -tankD * 0.08;
   const consVolL = (p2Oil && Number(p2Oil.conservator_volume_l) > 0)
     ? Math.round(Number(p2Oil.conservator_volume_l))
     : Math.round(Math.PI * consR * consR * consL * 1000);
@@ -4078,6 +4197,7 @@ function buildTransformer(spec, reframeCamera = false) {
   const conservator = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR, consR, consL, 28), mats.tankSolid, { threshold: 35 });
   conservator.rotation.x = Math.PI / 2; conservator.position.set(consX, consY, consZ);
   tagPart(conservator, 'Oil Conservator Tank', consDetail, 'Cooling');
+  partHighlightRefs.conservator.push(conservator);
 
   if (rating >= 2500) {
     const partRing = addCadMesh(groups.bushings, new THREE.CylinderGeometry(consR * 1.035, consR * 1.035, wallT * 1.2, 28), mats.coreClamp, { threshold: 35 });
@@ -4134,27 +4254,61 @@ function buildTransformer(spec, reframeCamera = false) {
   tagPart(mogGrp, 'Magnetic Oil Level Gauge (MOG)', `Ø ${Math.round(mogR * 2000)} mm dial with low-oil alarm contacts · IS 2026`, 'Controls');
   groups.bushings.add(mogGrp);
 
-  // Conservator Curved Saddle-Cradle Support Brackets
-  const bracketAnchorX = -(tankW * 0.5 - wallT * 0.5), bracketSpanX = Math.abs(consX - bracketAnchorX);
+  // Conservator Support Brackets: Angled Gusseted Saddle-Cradles Bolted onto Top Cover Rim (100% Clear of -X Radiator Bank)
+  const rimAnchorX = -(tankW * 0.5 - Math.max(wallT * 2.5, coreW * 0.12));
+  const legBeamW = Math.max(0.028, wallT * 2.4);
+  const footLenX = Math.max(0.10, coreW * 0.34);
+  const footLenZ = Math.max(0.08, legBeamW * 2.8);
+  const footT = Math.max(0.012, wallT * 1.1);
+  const saddleSeatY = consY - consR * 0.96;
+
   for (const zOff of [-consL * 0.3, consL * 0.3]) {
-    const postBotY = coverY - tankH * 0.14;
-    const postTopY = consY - consR * 0.96;
-    const postH = Math.max(0.06, postTopY - postBotY);
-    const strut = addCadMesh(groups.bushings, new THREE.BoxGeometry(wallT * 2.2, postH, wallT * 2.2), mats.coreClamp);
-    strut.position.set(consX, postBotY + postH * 0.5, consZ + zOff);
-    tagPart(strut, 'Conservator Support Leg', 'Cantilevered MS saddle-cradle support', 'Tank & Structure');
+    const legZ = consZ + zOff;
+
+    // Bolted steel base footplate sitting squarely on the top cover flange rim
+    const footPlate = addCadMesh(groups.bushings, new THREE.BoxGeometry(footLenX, footT, footLenZ), mats.coreClamp);
+    footPlate.position.set(rimAnchorX, bushTopY + footT * 0.5, legZ);
+    tagPart(footPlate, 'Conservator Cover-Rim Mounting Footplate', `Bolted 4× M12 base plate on top cover (${Math.round(footLenX * 1000)}×${Math.round(footLenZ * 1000)} mm)`, 'Tank & Structure');
+    partHighlightRefs.conservator.push(footPlate);
+
+    // 4× anchor bolts on each cover-rim footplate
+    const fBoltR = Math.max(0.005, legBeamW * 0.16);
+    for (const dx of [-footLenX * 0.34, footLenX * 0.34]) {
+      for (const dz of [-footLenZ * 0.32, footLenZ * 0.32]) {
+        const fb = addCadMesh(groups.bushings, new THREE.CylinderGeometry(fBoltR, fBoltR, footT * 1.35, 6), mats.boltSteel, { edges: false });
+        fb.position.set(rimAnchorX + dx, bushTopY + footT * 1.15, legZ + dz);
+      }
+    }
+
+    // Angled primary support leg rising from cover footplate up to the curved drum saddle (never drops below coverY)
+    const pFoot = new THREE.Vector3(rimAnchorX, bushTopY + footT, legZ);
+    const pSaddle = new THREE.Vector3(consX, saddleSeatY, legZ);
+    const legVec = new THREE.Vector3().subVectors(pSaddle, pFoot);
+    const legLen = legVec.length();
+    const legMesh = addCadMesh(groups.bushings, new THREE.BoxGeometry(legBeamW, legLen, legBeamW), mats.coreClamp);
+    legMesh.position.copy(pFoot).addScaledVector(legVec, 0.5);
+    legMesh.rotation.z = Math.atan2(pFoot.x - pSaddle.x, pSaddle.y - pFoot.y);
+    tagPart(legMesh, 'Conservator Angled Support Leg', 'Cover-rim mounted MS channel leg (clears -X radiators & pumps)', 'Tank & Structure');
+    partHighlightRefs.conservator.push(legMesh);
+
+    // Secondary diagonal brace strut from inner edge of cover rim to outer conservator cradle
+    const pInnerFoot = new THREE.Vector3(rimAnchorX + footLenX * 0.35, bushTopY + footT, legZ);
+    const pMidSaddle = new THREE.Vector3(consX + consR * 0.32, consY - consR * 0.90, legZ);
+    const braceVec = new THREE.Vector3().subVectors(pMidSaddle, pInnerFoot);
+    const braceMesh = addCadMesh(groups.bushings, new THREE.BoxGeometry(legBeamW * 0.72, braceVec.length(), legBeamW * 0.72), mats.coreClamp);
+    braceMesh.position.copy(pInnerFoot).addScaledVector(braceVec, 0.5);
+    braceMesh.rotation.z = Math.atan2(pInnerFoot.x - pMidSaddle.x, pMidSaddle.y - pInnerFoot.y);
+    tagPart(braceMesh, 'Conservator Diagonal Gusset Brace', 'Cover-rim structural stiffening strut', 'Tank & Structure');
+    partHighlightRefs.conservator.push(braceMesh);
 
     // Curved saddle arc cradling the lower conservator drum
     const saddleArc = new THREE.Mesh(new THREE.TorusGeometry(consR * 1.03, wallT * 1.05, 8, 22, Math.PI * 0.68), mats.coreClamp);
     saddleArc.rotation.z = Math.PI + (Math.PI - Math.PI * 0.68) * 0.5;
-    saddleArc.position.set(consX, consY, consZ + zOff);
+    saddleArc.position.set(consX, consY, legZ);
     saddleArc.castShadow = true;
     tagPart(saddleArc, 'Conservator Saddle Cradle', 'Curved MS drum support saddle', 'Tank & Structure');
+    partHighlightRefs.conservator.push(saddleArc);
     groups.bushings.add(saddleArc);
-
-    const arm = addCadMesh(groups.bushings, new THREE.BoxGeometry(bracketSpanX + wallT * 2.2, wallT * 2.2, wallT * 2.2), mats.coreClamp);
-    arm.position.set((consX + bracketAnchorX) * 0.5, postBotY, consZ + zOff);
-    tagPart(arm, 'Conservator Support Bracket', 'Cantilevered MS mounting frame', 'Tank & Structure');
   }
 
   // Conservator Top Oil-Filling Cap & Bottom Sump Drain Valve (IS 2026)
@@ -4240,6 +4394,7 @@ function buildTransformer(spec, reframeCamera = false) {
     }
   }
   tagPart(buchGrp, 'Buchholz Protection Relay', `Flanged double-float gas & oil surge relay (${(slopeAngle * 180 / Math.PI).toFixed(1)}° inline mount) · IS 2026`, 'Controls');
+  partHighlightRefs.buchholz.push(buchGrp, buchGooseneck);
   groups.bushings.add(buchGrp);
 
   // Conservator Isolation Butterfly Valve inline between Buchholz relay & conservator
@@ -4488,6 +4643,227 @@ function buildTransformer(spec, reframeCamera = false) {
     );
   }
 
+  // 8C. Sub-Assembly Parts & Fittings Dimension Callouts (Purple #7c3aed — Click-to-Highlight)
+  const pTick = Math.max(0.026, coreW * 0.11);
+  const pDotR = Math.max(0.010, coreW * 0.038);
+
+  // P1. Conservator Drum Size (Ø × L)
+  addDimCallout(
+    groups.partsDims,
+    new THREE.Vector3(consX, consY + consR, consZ - consL * 0.5),
+    new THREE.Vector3(consX, consY + consR, consZ + consL * 0.5),
+    new THREE.Vector3(consX - Math.max(0.18, consR * 1.1), consY + consR + Math.max(0.16, consR * 0.55), consZ),
+    () => `Conservator: Ø ${formatDimLen(Math.round(consR * 2000), 0, 3)} × ${formatDimLen(Math.round(consL * 1000), 0, 3)} (${consVolL.toLocaleString('en-IN')} L)`,
+    false,
+    { id: 'part_conservator', styleKind: 'parts', target: { kind: 'external', part: 'conservator' }, tickLen: pTick, dotR: pDotR }
+  );
+
+  // P2. HV Bushing Air-Side Height & Phase Pitch
+  const hvPitchMm = Math.round(limbSpacing * 0.9 * 1000);
+  const hvBushingTotalMm = Math.round((hvTipMaxY - bushTopY) * 1000);
+  const b1x = limbXs[0] * 0.9 + hvShiftX, b2x = limbXs[1] * 0.9 + hvShiftX;
+  addDimCallout(
+    groups.partsDims,
+    new THREE.Vector3(b1x, bushTopY + hvHeight * 0.72, hvZ),
+    new THREE.Vector3(b2x, bushTopY + hvHeight * 0.72, hvZ),
+    new THREE.Vector3((b1x + b2x) * 0.5, hvTipMaxY + Math.max(0.14, coreW * 0.35), hvZ),
+    () => `HV Bushings (${hvKv} kV): H ${formatDimLen(hvBushingTotalMm, 0, 3)} · Pitch ${formatDimLen(hvPitchMm, 0, 3)}`,
+    false,
+    { id: 'part_hv_bushing', styleKind: 'parts', target: { kind: 'external', part: 'bushings' }, tickLen: pTick, dotR: pDotR }
+  );
+
+  // P3. LV Terminals / Bus-Duct Span
+  if (isHighCurrentLv) {
+    const lvSpanW = isDualLv ? tankW * 0.88 : tankW * 0.62;
+    addDimCallout(
+      groups.partsDims,
+      new THREE.Vector3(-lvSpanW * 0.5, ductY, ductZ + ductD),
+      new THREE.Vector3( lvSpanW * 0.5, ductY, ductZ + ductD),
+      new THREE.Vector3(0, ductY + Math.max(0.16, ductH * 1.15), ductZ + ductD + Math.max(0.14, coreW * 0.35)),
+      () => `LV Bus-Duct: W ${formatDimLen(Math.round(lvSpanW * 1000), 0, 3)} × H ${formatDimLen(Math.round(ductH * 1000), 0, 3)}`,
+      false,
+      { id: 'part_lv_term', styleKind: 'parts', target: { kind: 'external', part: 'lvTerminals' }, tickLen: pTick, dotR: pDotR }
+    );
+  } else {
+    const lvPitchMm = Math.round(limbSpacing * 0.72 * 1000);
+    addDimCallout(
+      groups.partsDims,
+      new THREE.Vector3(limbXs[0] * 0.72, bushTopY + Math.max(0.16, coreW * 0.35), lvZ),
+      new THREE.Vector3(limbXs[1] * 0.72, bushTopY + Math.max(0.16, coreW * 0.35), lvZ),
+      new THREE.Vector3(-limbSpacing * 0.36, bushTopY + Math.max(0.28, coreW * 0.62), lvZ + Math.max(0.14, coreW * 0.35)),
+      () => `LV Bushings (${lvKv} kV): Pitch ${formatDimLen(lvPitchMm, 0, 3)}`,
+      false,
+      { id: 'part_lv_term', styleKind: 'parts', target: { kind: 'external', part: 'lvTerminals' }, tickLen: pTick, dotR: pDotR }
+    );
+  }
+
+  // P4. Radiator Panel Width × C-C Height & Header Size
+  if (banksPerSide > 0) {
+    const rFinXIn = tankW * 0.5 + radStandoff;
+    const rFinXOut = tankW * 0.5 + radStandoff + radDepth;
+    const rTopY = tankBaseY + tankH * 0.5 + hdrHalfCC;
+    const rBotY = tankBaseY + tankH * 0.5 - hdrHalfCC;
+    const rZFront = -tankD * 0.38 + (banksPerSide - 0.5) * (radZoneSpan / banksPerSide);
+    addDimCallout(
+      groups.partsDims,
+      new THREE.Vector3(rFinXOut + 0.04, rBotY, rZFront),
+      new THREE.Vector3(rFinXOut + 0.04, rTopY, rZFront),
+      new THREE.Vector3(rFinXOut + Math.max(0.24, coreW * 0.65), tankBaseY + tankH * 0.5, rZFront + Math.max(0.10, coreW * 0.25)),
+      () => `Radiators (${banksPerSide * 2}×${radFinsActual}f): ${formatDimLen(Math.round(radDepth * 1000), 0, 3)} × ${formatDimLen(Math.round(radH * 1000), 0, 3)} C-C · ${nbSpec.label}`,
+      false,
+      { id: 'part_radiator', styleKind: 'parts', target: { kind: 'external', part: 'radiators' }, tickLen: pTick, dotR: pDotR }
+    );
+  }
+
+  // P5. Marshalling Box (+X) Dimensions
+  addDimCallout(
+    groups.partsDims,
+    new THREE.Vector3(tankW * 0.5 + boxD, tankBaseY + tankH * 0.36 - boxH * 0.5, tankD * 0.34),
+    new THREE.Vector3(tankW * 0.5 + boxD, tankBaseY + tankH * 0.36 + boxH * 0.5, tankD * 0.34),
+    new THREE.Vector3(tankW * 0.5 + boxD + Math.max(0.22, coreW * 0.60), tankBaseY + tankH * 0.36, tankD * 0.34 + Math.max(0.10, coreW * 0.28)),
+    () => `Marshalling Box: ${formatDimLen(Math.round(boxW * 1000), 0, 3)} × ${formatDimLen(Math.round(boxH * 1000), 0, 3)} × ${formatDimLen(Math.round(boxD * 1000), 0, 3)}`,
+    false,
+    { id: 'part_marshalling', styleKind: 'parts', target: { kind: 'external', part: 'marshallingBox' }, tickLen: pTick, dotR: pDotR }
+  );
+
+  // P6. OLTC Drive Cabinet (-X, >= 2500 kVA)
+  if (rating >= 2500) {
+    const oH = tankH * 0.54, oW = tankD * 0.26, oD = boxD * 1.15;
+    addDimCallout(
+      groups.partsDims,
+      new THREE.Vector3(-(tankW * 0.5 + oD), tankBaseY + tankH * 0.46 - oH * 0.5, tankD * 0.32),
+      new THREE.Vector3(-(tankW * 0.5 + oD), tankBaseY + tankH * 0.46 + oH * 0.5, tankD * 0.32),
+      new THREE.Vector3(-(tankW * 0.5 + oD + Math.max(0.22, coreW * 0.60)), tankBaseY + tankH * 0.46, tankD * 0.32 + Math.max(0.10, coreW * 0.25)),
+      () => `OLTC Cabinet: ${formatDimLen(Math.round(oW * 1000), 0, 3)} × ${formatDimLen(Math.round(oH * 1000), 0, 3)} × ${formatDimLen(Math.round(oD * 1000), 0, 3)}`,
+      false,
+      { id: 'part_oltc', styleKind: 'parts', target: { kind: 'external', part: 'oltcCabinet' }, tickLen: pTick, dotR: pDotR }
+    );
+  }
+
+  // P7. Base Skid Rail Gauge & Bi-Directional Roller Wheel Ø
+  addDimCallout(
+    groups.partsDims,
+    new THREE.Vector3(-tankW * 0.34, wheelCenterY, -tankD * 0.36),
+    new THREE.Vector3(-tankW * 0.34, wheelCenterY,  tankD * 0.36),
+    new THREE.Vector3(-tankW * 0.42, wheelCenterY - Math.max(0.06, coreW * 0.16), tankD * 0.5 + Math.max(0.22, coreW * 0.55)),
+    () => `Rail Gauge: ${formatDimLen(railGaugeMmLbl, 0, 3)} · Rollers Ø ${formatDimLen(wheelDiaMmLbl, 0, 3)}`,
+    false,
+    { id: 'part_skid', styleKind: 'parts', target: { kind: 'external', part: 'skidRollers' }, tickLen: pTick, dotR: pDotR }
+  );
+
+  // P8. Pressure Relief Device (PRD)
+  addDimCallout(
+    groups.partsDims,
+    new THREE.Vector3(prdX - prdR, coverY + coverT + prdH * 0.6, prdZ),
+    new THREE.Vector3(prdX + prdR, coverY + coverT + prdH * 0.6, prdZ),
+    new THREE.Vector3(prdX, coverY + coverT + prdH + Math.max(0.14, coreW * 0.35), prdZ + Math.max(0.12, coreW * 0.28)),
+    () => `PRD Vent: Ø ${formatDimLen(Math.round(prdR * 2000), 0, 3)}`,
+    false,
+    { id: 'part_prd', styleKind: 'parts', target: { kind: 'external', part: 'prd' }, tickLen: pTick, dotR: pDotR }
+  );
+
+  // 8D. Bolts, Flange PCDs & Hole Drilling Callouts (Rose #e11d48 — Click-to-Highlight)
+  const bm = currentTankPlan.boltMeta;
+  const bTick = Math.max(0.022, coreW * 0.09);
+  const bDotR = Math.max(0.009, coreW * 0.034);
+
+  // B1. Top Cover Flange Perimeter Bolts
+  addDimCallout(
+    groups.boltsDims,
+    new THREE.Vector3(-bxEdge, coverY + coverT * 1.3, bzEdge),
+    new THREE.Vector3( bxEdge, coverY + coverT * 1.3, bzEdge),
+    new THREE.Vector3(0, coverY + coverT + Math.max(0.22, coreW * 0.50), bzEdge + Math.max(0.18, coreW * 0.45)),
+    () => `Cover Flange: ${boltPositions.length}× M${bm.coverBoltM} (Ø${bm.coverHoleMm} Holes · Pitch ${formatDimLen(bm.coverBoltPitchMm, 0, 3)})`,
+    false,
+    { id: 'bolt_cover', styleKind: 'bolts', target: { kind: 'external', part: 'cover' }, tickLen: bTick, dotR: bDotR }
+  );
+
+  // B2. HV Bushing Turret Flange Bolts & Tank-Cover Cutout
+  const hvB0X = limbXs[0] * 0.9 + hvShiftX;
+  const hvFlR = hvRadius * (isDistHv ? 1.51 : (isCondenserHv ? 1.89 : 1.73));
+  addDimCallout(
+    groups.boltsDims,
+    new THREE.Vector3(hvB0X - hvFlR, bushTopY + 0.03, hvZ),
+    new THREE.Vector3(hvB0X + hvFlR, bushTopY + 0.03, hvZ),
+    new THREE.Vector3(hvB0X - Math.max(0.16, coreW * 0.45), bushTopY + Math.max(0.24, hvHeight * 0.36), hvZ - Math.max(0.16, coreW * 0.38)),
+    () => `HV Turret: ${bm.hvTurretBolts}× M${bm.hvTurretBoltM} (PCD Ø${formatDimLen(bm.hvTurretPcdMm, 0, 3)} · Cutout Ø${formatDimLen(bm.hvTurretCutoutMm, 0, 3)})`,
+    false,
+    { id: 'bolt_hv_turret', styleKind: 'bolts', target: { kind: 'external', part: 'bushings' }, tickLen: bTick, dotR: bDotR }
+  );
+
+  // B3. Radiator Butterfly Valve Companion Flanges & Studs
+  if (banksPerSide > 0) {
+    const rValveX = tankW * 0.5 + radStandoff * 0.50;
+    const rHdrTopY = tankBaseY + tankH * 0.5 + hdrHalfCC;
+    const rZ0 = -tankD * 0.38 + 0.5 * (radZoneSpan / banksPerSide);
+    addDimCallout(
+      groups.boltsDims,
+      new THREE.Vector3(rValveX, rHdrTopY - hdrR * 1.4, rZ0),
+      new THREE.Vector3(rValveX, rHdrTopY + hdrR * 1.4, rZ0),
+      new THREE.Vector3(rValveX + Math.max(0.26, coreW * 0.65), rHdrTopY + Math.max(0.18, coreW * 0.42), rZ0 + Math.max(0.14, coreW * 0.32)),
+      () => `Rad Valve Flanges (${bm.nbLbl}): 4× M${bm.radBoltM} Studs · PCD Ø${formatDimLen(bm.radFlangePcdMm, 0, 3)} · Bore Ø${bm.nbOdMm} mm`,
+      false,
+      { id: 'bolt_rad_valve', styleKind: 'bolts', target: { kind: 'external', part: 'radiators' }, tickLen: bTick, dotR: bDotR }
+    );
+  }
+
+  // B4. Conservator Bolted End-Cover Bolts (12× M12)
+  addDimCallout(
+    groups.boltsDims,
+    new THREE.Vector3(consX - consR * 0.98, consY, consZ + consL * 0.5),
+    new THREE.Vector3(consX + consR * 0.98, consY, consZ + consL * 0.5),
+    new THREE.Vector3(consX - Math.max(0.22, consR * 1.15), consY + consR * 0.55, consZ + consL * 0.5 + Math.max(0.14, coreW * 0.35)),
+    () => `Conservator Caps: 2× 12-M12 Bolts (Ø14 Holes · PCD Ø${formatDimLen(bm.consCapPcdMm, 0, 3)})`,
+    false,
+    { id: 'bolt_cons_cap', styleKind: 'bolts', target: { kind: 'external', part: 'conservator' }, tickLen: bTick, dotR: bDotR }
+  );
+
+  // B5. Buchholz & Gooseneck Feed Pipe Flanges
+  addDimCallout(
+    groups.boltsDims,
+    new THREE.Vector3(midBuchX - buchRelW * 0.55, midBuchY, consZ),
+    new THREE.Vector3(midBuchX + buchRelW * 0.55, midBuchY, consZ),
+    new THREE.Vector3(midBuchX, midBuchY + Math.max(0.20, coreW * 0.48), consZ + Math.max(0.14, coreW * 0.32)),
+    () => `Buchholz Pipe Flanges: 2× 6-M12 Ends + 2× 4-M12 Relay`,
+    false,
+    { id: 'bolt_buchholz', styleKind: 'bolts', target: { kind: 'external', part: 'buchholz' }, tickLen: bTick, dotR: bDotR }
+  );
+
+  // B6. Inspection Manhole Cover Bolts (>= 500 kVA)
+  if (rating >= 500) {
+    addDimCallout(
+      groups.boltsDims,
+      new THREE.Vector3(manX - manR, coverY + coverT * 1.6, manZ),
+      new THREE.Vector3(manX + manR, coverY + coverT * 1.6, manZ),
+      new THREE.Vector3(manX - Math.max(0.16, coreW * 0.40), coverY + coverT + Math.max(0.18, coreW * 0.42), manZ + Math.max(0.16, coreW * 0.38)),
+      () => `Manhole: 10× M12 (PCD Ø${formatDimLen(Math.round(manR * 1680), 0, 3)} · Hatch Ø${formatDimLen(Math.round(manR * 2000), 0, 3)})`,
+      false,
+      { id: 'bolt_manhole', styleKind: 'bolts', target: { kind: 'external', part: 'manhole' }, tickLen: bTick, dotR: bDotR }
+    );
+  }
+
+  // B7. Bottom Drain Valve T-Manifold Flange & Port
+  addDimCallout(
+    groups.boltsDims,
+    new THREE.Vector3(tankW * 0.34, tankBaseY + coreW * 0.12, tankD * 0.5),
+    new THREE.Vector3(tankW * 0.34, tankBaseY + coreW * 0.12, tankD * 0.5 + Math.max(0.11, coreW * 0.24)),
+    new THREE.Vector3(tankW * 0.34 + Math.max(0.18, coreW * 0.45), tankBaseY + coreW * 0.10, tankD * 0.5 + Math.max(0.24, coreW * 0.60)),
+    () => `Drain T-Flange: 4× M12 · Port Ø${bm.drainPortMm} mm`,
+    false,
+    { id: 'bolt_drain', styleKind: 'bolts', target: { kind: 'external', part: 'drainManifold' }, tickLen: bTick, dotR: bDotR }
+  );
+
+  // B8. Diagonal Tank Earthing Pad Grounding Holes
+  addDimCallout(
+    groups.boltsDims,
+    new THREE.Vector3(-tankW * 0.34 - Math.max(0.02, coreW * 0.05), tankBaseY + coreW * 0.14, tankD * 0.5 + wallT),
+    new THREE.Vector3(-tankW * 0.34 + Math.max(0.02, coreW * 0.05), tankBaseY + coreW * 0.14, tankD * 0.5 + wallT),
+    new THREE.Vector3(-tankW * 0.34 - Math.max(0.16, coreW * 0.42), tankBaseY + coreW * 0.10, tankD * 0.5 + Math.max(0.22, coreW * 0.55)),
+    () => `Earthing Pads (2×): 2× M${bm.earthBoltM} (Ø${bm.earthBoltM + 2} mm Holes)`,
+    false,
+    { id: 'bolt_earth', styleKind: 'bolts', target: { kind: 'external', part: 'earthingPads' }, tickLen: bTick, dotR: bDotR }
+  );
+
   // Camera Bounds & Grid Scaling (centered on full assembly bbox including HV bushing tips)
   const bbox = new THREE.Box3().setFromObject(rootGroup);
   const size = new THREE.Vector3(); bbox.getSize(size);
@@ -4591,6 +4967,8 @@ function applyAssemblyAndTransforms() {
   groups.coreDims.position.set(0, activeCraneLift, 0);
   groups.windingDims.position.set(0, activeCraneLift + hvDrop + e * s * 0.18, e * s * 0.42);
   groups.gaDims.position.set(0, 0, -e * s * 0.35);
+  groups.partsDims.position.set(0, 0, -e * s * 0.35);
+  groups.boltsDims.position.set(0, 0, -e * s * 0.35);
 
   groups.tank.position.set(0, 0, -e * s * 0.35);
   groups.marshallingBox.position.set(e * s * 0.38, 0, -e * s * 0.35);
@@ -4622,11 +5000,15 @@ function applyAssemblyAndTransforms() {
   syncCss2DGroupVisibility(groups.cogMarker, cogVis);
 
   const coilsVisible = groups.lv.visible || groups.hv.visible;
-  const showActiveDims = showDims && (dimSetMode === 'active' || dimSetMode === 'both');
-  const showGaDims = showDims && (dimSetMode === 'ga' || dimSetMode === 'both');
+  const showActiveDims = showDims && (dimSetMode === 'active' || dimSetMode === 'both' || dimSetMode === 'all');
+  const showGaDims = showDims && (dimSetMode === 'ga' || dimSetMode === 'both' || dimSetMode === 'all');
+  const showPartsDims = showDims && (dimSetMode === 'parts' || dimSetMode === 'all');
+  const showBoltsDims = showDims && (dimSetMode === 'bolts' || dimSetMode === 'all');
   syncCss2DGroupVisibility(groups.coreDims, showActiveDims && groups.core.visible && !coilsVisible);
   syncCss2DGroupVisibility(groups.windingDims, showActiveDims && coilsVisible);
   syncCss2DGroupVisibility(groups.gaDims, showGaDims && (groups.tank.visible || groups.bushings.visible));
+  syncCss2DGroupVisibility(groups.partsDims, showPartsDims && (groups.tank.visible || groups.bushings.visible));
+  syncCss2DGroupVisibility(groups.boltsDims, showBoltsDims && (groups.tank.visible || groups.bushings.visible));
   syncCss2DGroupVisibility(groups.leadLabels, (showLeadLabels || (st >= 3.6 && st < 4.5)) && (coilsVisible || groups.bushings.visible));
   syncCss2DGroupVisibility(groups.scaleRuler, showScale);
 
@@ -4713,7 +5095,7 @@ function makeMeasureLabel(pos, html, extraClass = '') {
 function getMeasurePickMeshes() {
   const excludedGroups = new Set([
     groups.clearanceZones, groups.cogMarker, groups.scaleRuler,
-    groups.coreDims, groups.windingDims, groups.gaDims, groups.leadLabels,
+    groups.coreDims, groups.windingDims, groups.gaDims, groups.partsDims, groups.boltsDims, groups.leadLabels,
   ]);
   const list = [];
   rootGroup.traverse((obj) => {
