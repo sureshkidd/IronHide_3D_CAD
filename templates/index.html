@@ -349,6 +349,22 @@
     }
     .status-badge.pass { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .status-badge.review { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .kitting-banner {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem;
+      background: #fffbeb; border: 1.5px solid #f59e0b; border-radius: 8px;
+      padding: .55rem .85rem; margin-bottom: .85rem; font-size: .78rem; color: #78350f;
+    }
+    .kitting-banner strong { color: #b45309; letter-spacing: .2px; }
+    .src-tag {
+      display: inline-block; padding: .1rem .4rem; border-radius: 4px;
+      font-size: .68rem; font-weight: 700; white-space: nowrap;
+    }
+    .src-tag.calc { background: #dbeafe; color: #1e40af; }
+    .src-tag.def  { background: #fef3c7; color: #92400e; }
+    .chk-box {
+      display: inline-block; width: 13px; height: 13px;
+      border: 1.5px solid #64748b; border-radius: 3px; vertical-align: middle;
+    }
 
     .mfg-split {
       display: grid;
@@ -659,7 +675,7 @@
       <div class="sheet-toolbar">
         <h3>Generated Design Output (v4.4)</h3>
         <div class="toolbar-actions">
-          <button class="download-btn" id="downloadPdfBtn" onclick="downloadPdf()">⬇ Download PDF (3-Page)</button>
+          <button class="download-btn" id="downloadPdfBtn" onclick="downloadPdf()">⬇ Download PDF (4-Page)</button>
           <button class="download-btn dxf" id="downloadDxfBtn" onclick="downloadDxf()">📐 Download AutoCAD DXF</button>
         </div>
       </div>
@@ -668,6 +684,7 @@
         <button type="button" class="tab-btn active" id="tabSheetBtn" onclick="switchView('sheet')">📄 Design Sheet</button>
         <button type="button" class="tab-btn" id="tabMfgBtn" onclick="switchView('mfg')">⚙️ Active Part (Phase 1)</button>
         <button type="button" class="tab-btn" id="tabThermalBtn" onclick="switchView('thermal')">🛡️ Tank, Cooling &amp; BOM (Phase 2)</button>
+        <button type="button" class="tab-btn" id="tabKittingBtn" onclick="switchView('kitting')">🧰 Shop-Floor Kitting</button>
         <button type="button" class="tab-btn" id="tab3dBtn" onclick="switchView('3d')">🧊 Interactive 3D CAD</button>
       </div>
 
@@ -746,6 +763,14 @@
         <div class="design-sheet">
           <div class="sheet-body" id="thermalPaneBody">
             <p style="color:#64748b;font-size:.84rem">Generate a design to view Phase 2 tank, cooling, oil sizing, and full BOM.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="kittingPane" style="display:none">
+        <div class="design-sheet">
+          <div class="sheet-body" id="kittingPaneBody">
+            <p style="color:#64748b;font-size:.84rem">Generate a design to view the bay-wise Shop-Floor Manufacturing BOM &amp; Stores Kitting List.</p>
           </div>
         </div>
       </div>
@@ -1034,6 +1059,7 @@ function switchView(mode) {
     sheet: ['sheetPane', 'tabSheetBtn'],
     mfg: ['mfgPane', 'tabMfgBtn'],
     thermal: ['thermalPane', 'tabThermalBtn'],
+    kitting: ['kittingPane', 'tabKittingBtn'],
     '3d': ['viewer3dPane', 'tab3dBtn'],
   };
   for (const [key, [paneId, btnId]] of Object.entries(panes)) {
@@ -1294,6 +1320,98 @@ function renderThermalPane(data) {
   `;
 }
 
+function renderKittingPane(data) {
+  const body = document.getElementById('kittingPaneBody');
+  const kit = data.thermal_tank && data.thermal_tank.shop_floor_kitting ? data.thermal_tank.shop_floor_kitting : null;
+  if (!kit || !Array.isArray(kit.bays)) {
+    body.innerHTML = '<p style="color:#64748b;font-size:.84rem">Shop-Floor Kitting List was not returned by the server. Update thermal_tank_engine.py to v4.9.26.</p>';
+    return;
+  }
+
+  const s = kit.summary || {};
+  const baysHtml = kit.bays.map((bay) => {
+    const rows = (bay.items || []).map((it) => {
+      const isCalc = String(it.source || '').toLowerCase().startsWith('calc');
+      const qtyStr = typeof it.qty === 'number'
+        ? it.qty.toLocaleString('en-IN', { maximumFractionDigits: 1 })
+        : escapeHtml(it.qty);
+      return `
+        <tr>
+          <td class="ctr" style="white-space:nowrap"><strong>${escapeHtml(it.code)}</strong></td>
+          <td><strong>${escapeHtml(it.item)}</strong></td>
+          <td>${escapeHtml(it.spec)}</td>
+          <td class="num"><strong>${qtyStr}</strong></td>
+          <td class="ctr">${escapeHtml(it.unit)}</td>
+          <td class="ctr"><span class="src-tag ${isCalc ? 'calc' : 'def'}">${isCalc ? 'Calculated' : 'Std Default'}</span></td>
+          <td class="ctr"><span class="chk-box" aria-hidden="true"></span></td>
+        </tr>
+      `;
+    }).join('');
+    return `
+      <div class="sheet-sec">${escapeHtml(bay.bay_name)} (${(bay.items || []).length} items)</div>
+      <div class="summary-strip-wrap">
+        <table class="bom-table">
+          <thead>
+            <tr>
+              <th class="ctr">Code</th><th>Material / Component</th><th>Specification / Size / Drilling</th>
+              <th class="num">Qty</th><th class="ctr">Unit</th><th class="ctr">Basis</th><th class="ctr">Issued</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }).join('');
+
+  body.innerHTML = `
+    <div class="kitting-banner">
+      <div>
+        <strong>⚠ ${escapeHtml(kit.approval_banner || 'PRELIMINARY — FOR ENGINEERING VERIFICATION')}</strong><br>
+        <span>${s.total_bays || 5} Shop Bays · ${s.total_line_items || 0} Kitting Items · ${s.rating_kva ? Number(s.rating_kva).toLocaleString('en-IN') + ' kVA' : ''} ${escapeHtml(s.vector_group || '')} (${escapeHtml(s.cooling_type || '')}) · ${s.has_oltc ? 'OLTC' : 'OCTS'}</span>
+      </div>
+      <button type="button" class="download-btn" onclick="exportKittingCsv()">⬇ Download Kitting Sheet (.CSV)</button>
+    </div>
+    ${baysHtml}
+  `;
+}
+
+function exportKittingCsv() {
+  const data = lastPredictData;
+  const kit = data && data.thermal_tank ? data.thermal_tank.shop_floor_kitting : null;
+  if (!kit) return;
+  const req = lastPayload || {};
+  const wo = req.Work_Order || 'DRAFT';
+  const rating = (data.spec && data.spec.Rating) ? Math.round(data.spec.Rating) : 0;
+  const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+  const lines = [
+    ['Optimus Prime - Shop-Floor Manufacturing BOM & Stores Kitting Sheet'],
+    ['Status', kit.approval_banner || 'PRELIMINARY — FOR ENGINEERING VERIFICATION'],
+    ['Work Order', wo, 'Customer', req.Customer || 'Standard', 'Rating (kVA)', rating],
+    ['Vector Group', kit.summary?.vector_group || '', 'Cooling', kit.summary?.cooling_type || '', 'Total Items', kit.summary?.total_line_items || 0],
+    [],
+    ['Bay_Code', 'Workstation_Bay', 'Item_Code', 'Material_Or_Component', 'Specification_Size_Drilling', 'Req_Qty', 'Unit', 'Basis', 'Qty_Issued', 'Verified_Sign'],
+  ];
+  for (const bay of (kit.bays || [])) {
+    for (const it of (bay.items || [])) {
+      lines.push([
+        csvEsc(bay.bay_code), csvEsc(bay.bay_name), csvEsc(it.code),
+        csvEsc(it.item), csvEsc(it.spec), csvEsc(it.qty), csvEsc(it.unit),
+        csvEsc(it.source), '""', '""',
+      ]);
+    }
+  }
+  const blob = new Blob([lines.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Optimus_Prime_ShopFloor_Kitting_${rating}kVA_${wo}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function renderResults(data, reqPayload) {
   const { spec, hybrid, mlp, meta, warnings } = data;
   const hCost = hybrid.Total_Cost.value;
@@ -1428,6 +1546,7 @@ function renderResults(data, reqPayload) {
   lastPredictData = data;
   renderManufacturingPane(data);
   renderThermalPane(data);
+  renderKittingPane(data);
 
   const p1WinH = data.manufacturing && data.manufacturing.core ? data.manufacturing.core.window_height_mm : null;
 

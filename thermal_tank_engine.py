@@ -11,6 +11,7 @@ Consumes Phase 1 active-part output (manufacturing_engine.py) to calculate:
 """
 
 import math
+import re
 from typing import Any
 
 # ---------------------------------------------------------------------------
@@ -164,6 +165,7 @@ def _select_radiator_layout(total_fins_needed: int, tank_inner_l_mm: float, pane
         num_banks = 2
         fins_per_bank = max(2, math.ceil(total_fins_needed / 2))
     else:
+        # Prefer balanced 2..12 banks with 4..10 fins/bank before packing >10 fins/bank
         chosen = None
         for max_fpb in (10, 14, 24):
             for candidate_banks in (2, 4, 6, 8, 10, 12):
@@ -193,6 +195,481 @@ def _select_radiator_layout(total_fins_needed: int, tank_inner_l_mm: float, pane
         "bank_projection_mm": round(panel_width_mm + 90.0, 1),
         "wall_fit_ok": wall_fit_ok,
         "required_wall_l_mm": round(required_wall_l, 1),
+    }
+
+
+def _parse_vg_flags(vg: str) -> dict[str, Any]:
+    """Extracts HV/LV connection type, neutrals, and dual-LV flag from IEC vector group."""
+    vg_clean = str(vg or "Dyn11").strip()
+    hv_m = re.match(r"^([DYZ]N?)", vg_clean)
+    hv_tok = hv_m.group(1) if hv_m else "D"
+    hv_conn = "Delta" if hv_tok.startswith("D") else ("Zigzag" if hv_tok.startswith("Z") else "Star")
+    has_hv_neutral = "N" in hv_tok
+    rest = vg_clean[len(hv_tok):]
+    sec_matches = re.findall(r"([dyz])(n?)(\d+)", rest)
+    lv_code = sec_matches[0][0] if sec_matches else "y"
+    lv_conn = "Delta" if lv_code == "d" else ("Zigzag" if lv_code == "z" else "Star")
+    has_lv_neutral = any(m[1] == "n" for m in sec_matches)
+    is_dual_lv = len(sec_matches) >= 2
+    return {
+        "vg": vg_clean,
+        "hv_conn": hv_conn,
+        "lv_conn": lv_conn,
+        "has_hv_neutral": has_hv_neutral,
+        "has_lv_neutral": has_lv_neutral,
+        "is_dual_lv": is_dual_lv,
+    }
+
+
+def _build_shop_floor_kitting_list(
+    spec: dict[str, Any],
+    meta: dict[str, Any],
+    manufacturing: dict[str, Any],
+    tank_info: dict[str, Any],
+    rad_info: dict[str, Any],
+    oil_info: dict[str, Any],
+    bil_clr: dict[str, float],
+) -> dict[str, Any]:
+    """
+    Generates a rating- and design-driven, bay-wise Shop-Floor Manufacturing BOM
+    & Stores Kitting List synced to Phase 1 (active part), Phase 2 (tank/cooling),
+    and the 3D CAD fastener/hole schedule (v4.9.25).
+    """
+    rating_kva = float(spec["Rating"])
+    hv_kv = float(spec["HV_Line_Voltage"]) / 1000.0
+    lv_kv = float(spec["LV_Line_Voltage"]) / 1000.0
+    bil_kv = float(spec.get("Standard_BIL", 95.0))
+    cooling = str(spec.get("Cooling_Type", "ONAN")).strip().upper()
+    cond_mat = str(spec.get("Conductor_Material", "Cu")).strip()
+    is_al = cond_mat.lower() in ("al", "aluminium", "aluminum")
+    is_ester = cooling.startswith("K")
+    has_fans = bool(rad_info.get("has_fans", "F" in cooling))
+    has_pumps = cooling.startswith(("OF", "OD"))
+    has_oltc = rating_kva >= 2500.0
+
+    vg_info = _parse_vg_flags(str(spec.get("Vector_Group", "Dyn11")))
+    has_hv_n = vg_info["has_hv_neutral"]
+    has_lv_n = vg_info["has_lv_neutral"]
+    is_dual_lv = vg_info["is_dual_lv"]
+
+    core = manufacturing["core"]
+    lv_w = manufacturing["lv_winding"]
+    hv_w = manufacturing["hv_winding"]
+    clr = manufacturing.get("clearances_mm", {})
+
+    core_dia = float(core["circumscribing_dia_mm"])
+    core_wt = float(core["weight_kg"])
+    core_grade = str(core.get("grade", spec.get("Core_Grade", "M4")))
+    step_count = int(core.get("step_count", 7))
+    win_h = float(core["window_height_mm"])
+    limb_pitch = float(tank_info["limb_pitch_mm"])
+
+    lv_wt = float(lv_w["weight_kg"])
+    hv_wt = float(hv_w["weight_kg"])
+    lv_line_total_a = float(meta.get("lv_line_current_a", 0.0))
+    lv_line_per_sec_a = lv_line_total_a * 0.5 if is_dual_lv else lv_line_total_a
+    is_high_current_lv = (lv_kv <= 1.2) and (lv_line_per_sec_a >= 900.0)
+
+    # Tank dimensions & thicknesses
+    tank_l = int(round(float(tank_info["inner_length_mm"])))
+    tank_w = int(round(float(tank_info["inner_width_mm"])))
+    tank_h = int(round(float(tank_info["inner_height_mm"])))
+    cover_l = int(round(float(tank_info["cover_outer_length_mm"])))
+    cover_w = int(round(float(tank_info["cover_outer_width_mm"])))
+    wt = float(tank_info["wall_thk_mm"])
+    bt = float(tank_info["bottom_thk_mm"])
+    ct = float(tank_info["cover_thk_mm"])
+    fw = float(tank_info["flange_width_mm"])
+    ft = float(tank_info["flange_thk_mm"])
+    tank_steel_kg = float(tank_info["tank_with_structurals_kg"])
+    cons_steel_kg = float(tank_info["conservator_steel_kg"])
+
+    # Fastener & hole sizing synced to viewer3d v4.9.25
+    cover_bolt_m = 12 if rating_kva < 500 else (16 if rating_kva < 10000 else 20)
+    cover_hole_mm = cover_bolt_m + 2
+    n_cols_x = max(8, round(cover_l / max(core_dia * 0.38, 80.0)))
+    n_cols_z = max(5, round(cover_w / max(core_dia * 0.38, 80.0)))
+    cover_bolt_count = 2 * n_cols_x + 2 * max(0, n_cols_z - 2)
+    cover_bolt_pitch = int(round(2.0 * (cover_l + cover_w) / max(1, cover_bolt_count)))
+
+    hv_bush_qty = 3 + (1 if has_hv_n else 0)
+    hv_turret_bolts = 6 if hv_kv < 60 else 8
+    hv_turret_m = 16 if hv_kv >= 110 else 12
+    hv_radius_mm = max(26.0, min(115.0, 24.0 + math.sqrt(max(hv_kv, 1.0)) * 4.6))
+    hv_cutout_mm = int(round(hv_radius_mm * (2.8 if hv_kv >= 60 else 2.3)))
+    hv_pcd_mm = int(round(hv_cutout_mm + hv_turret_m * 3.2))
+
+    num_banks = int(rad_info.get("num_banks", 2))
+    fins_per_bank = int(rad_info.get("fins_per_bank", 7))
+    panel_w = int(round(float(rad_info.get("panel_width_mm", 520))))
+    rad_cc = int(round(float(rad_info.get("rad_cc_height_mm", 1200))))
+    rad_wt = float(rad_info.get("radiator_weight_kg", 0.0))
+    nb_lbl = "NB50" if rating_kva <= 100 else ("NB80" if rating_kva <= 5000 else "NB100")
+    nb_od = 60.3 if rating_kva <= 100 else (88.9 if rating_kva <= 5000 else 114.3)
+    rad_bolt_m = 12 if rating_kva <= 100 else 16
+    rad_pcd = int(round(nb_od * 1.48))
+
+    cons_dia = int(round(float(oil_info["conservator_dia_mm"])))
+    cons_len = int(round(float(oil_info["conservator_length_mm"])))
+    cons_vol = int(round(float(oil_info["conservator_volume_l"])))
+    oil_qty_l = int(round(float(oil_info["total_oil_purchase_l"])))
+    cons_cap_pcd = int(round(cons_dia * 0.98))
+
+    drain_port_mm = 25 if rating_kva < 500 else (40 if rating_kva < 5000 else 50)
+    earth_bolt_m = 12 if rating_kva < 1000 else 16
+    has_manhole = rating_kva >= 500
+    man_dia_mm = int(round(max(80.0, min(220.0, core_dia * 0.24)) * 2.0)) if has_manhole else 0
+
+    # Estimated clamping steel, leads, insulation, and paint
+    clamp_wt = round(core_wt * 0.08 + (lv_wt + hv_wt) * 0.03, 1)
+    tie_rod_m = 12 if rating_kva < 500 else (16 if rating_kva < 5000 else 20)
+    insul_wt = round(max(8.0, (lv_wt + hv_wt) * 0.065), 1)
+    lead_wt = round(max(4.0, (lv_wt + hv_wt) * 0.045), 1)
+    tank_ext_area_m2 = 2.0 * ((tank_l + tank_w) * tank_h + cover_l * cover_w) / 1e6
+    rad_area_m2 = num_banks * fins_per_bank * (panel_w * rad_cc * 2.2) / 1e6
+    paint_litres = max(6, int(round((tank_ext_area_m2 + rad_area_m2 * 0.65) * 0.45)))
+
+    # ── BAY 1: CORE CUTTING & STACKING ──
+    sheet_thk = 0.23 if core_grade in ("ZDKH", "Hi-B") else (0.27 if core_grade in ("M4", "NL-M4") else 0.30)
+    bay1_items = [
+        {
+            "code": "B1-01",
+            "item": f"CRGO Electrical Steel ({core_grade})",
+            "spec": f"{sheet_thk} mm · Ø{core_dia:.0f} mm ({step_count}-step 45° mitered + V-notch) · Window H {win_h:.0f} mm · Pitch {limb_pitch:.0f} mm",
+            "qty": round(core_wt, 1),
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B1-02",
+            "item": "Core Clamping Channels & Flitch Plates",
+            "spec": f"ISMC MS top/bottom yoke frames · Span ~{int(round(2 * limb_pitch + core_dia * 1.28))} mm + bottom foot blocks",
+            "qty": clamp_wt,
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B1-03",
+            "item": "Core Tie-Rods, Studs & Insulating Sleeves",
+            "spec": f"High-tensile M{tie_rod_m} tie-rods (L ~{int(round(win_h + core_dia))} mm) + Bakelite sleeves & washers",
+            "qty": 4,
+            "unit": "Sets",
+            "source": "Calculated",
+        },
+        {
+            "code": "B1-04",
+            "item": "Limb Banding Tape & Core Earthing Strip",
+            "spec": "Resiglass/fiberglass limb banding tape + 25×1 mm tinned Cu single-point core grounding strip",
+            "qty": 1,
+            "unit": "Lot",
+            "source": "Std Default (Verify GTP)",
+        },
+    ]
+
+    # ── BAY 2: COIL WINDING & INSULATION ──
+    lv_cond_label = "Al" if is_al else "Cu"
+    lv_scrap_wt = round(lv_wt * 1.04, 1)
+    hv_scrap_wt = round(hv_wt * 1.04, 1)
+    mandrel_id = int(round(max(core_dia + 10.0, float(lv_w["id_mm"]) - 10.0)))
+    mandrel_wall = 4 if core_dia < 250 else 6
+    lv_hv_gap = float(clr.get("lv_to_hv", 25.0))
+    lv_label_extra = " (2× axially split for Dy11y11)" if is_dual_lv else ""
+
+    bay2_items = [
+        {
+            "code": "B2-01",
+            "item": f"Winding Mandrels / Formers ({mandrel_wall} mm wall)",
+            "spec": f"Phenolic / Pressboard cylinder · ID Ø{mandrel_id} mm × H {int(round(float(lv_w['axial_height_mm']) * 1.06))} mm",
+            "qty": 3,
+            "unit": "Nos",
+            "source": "Calculated",
+        },
+        {
+            "code": "B2-02",
+            "item": f"LV Winding Conductor ({lv_cond_label} Strip/Foil){lv_label_extra}",
+            "spec": f"Bare {lv_w['bare_width_mm']}×{lv_w['bare_thickness_mm']} mm · {lv_w['turns']}T · ID/OD Ø{lv_w['id_mm']}/{lv_w['od_mm']} mm (incl. 4% scrap)",
+            "qty": lv_scrap_wt,
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B2-03",
+            "item": f"HV Winding Conductor ({hv_w['conductor']} {hv_w['conductor_type']})",
+            "spec": f"Bare {hv_w['bare_width_mm']}×{hv_w['bare_thickness_mm']} mm · {hv_w['turns']}T · ID/OD Ø{hv_w['id_mm']}/{hv_w['od_mm']} mm (incl. 4% scrap)",
+            "qty": hv_scrap_wt,
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B2-04",
+            "item": "Pre-Compressed Pressboard & Insulation Kit",
+            "spec": f"T-IV main LV–HV barrier ({lv_hv_gap:.1f} mm gap, {bil_kv:.0f} kV BIL), oil-duct spacers, end-rings, crepe & Kraft paper",
+            "qty": insul_wt,
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B2-05",
+            "item": f"Internal Leads, Jumpers & Cleats ({vg_info['vg']})",
+            "spec": f"HV {vg_info['hv_conn']} + LV {vg_info['lv_conn']} busbars, 5-tap leads, crimped lugs & pressboard cleats",
+            "qty": lead_wt,
+            "unit": "kg",
+            "source": "Calculated",
+        },
+    ]
+
+    # ── BAY 3: MS TANK & STRUCTURAL FABRICATION ──
+    rail_gauge_mm = int(round(tank_w * 0.72))
+    wheel_dia_mm = int(round(max(42.0, core_dia * 0.14) * 2.0))
+    bay3_items = [
+        {
+            "code": "B3-01",
+            "item": "MS Tank Walls, Base, Cover & Stiffeners",
+            "spec": f"IS 2062 E250 · Inner {tank_l}×{tank_w}×{tank_h} mm · Wall/Bot/Cov {wt:.0f}/{bt:.0f}/{ct:.0f} mm · Cover {cover_l}×{cover_w} mm (Flange {fw:.0f}×{ft:.0f})",
+            "qty": round(tank_steel_kg, 1),
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B3-02",
+            "item": "Conservator Drum, Bolted End-Caps & Cover-Rim Legs",
+            "spec": f"Ø{cons_dia}×{cons_len} mm ({cons_vol} L{' · Main+OLTC partition' if has_oltc else ''}), 2× saddle legs + top lifting eye",
+            "qty": round(cons_steel_kg, 1),
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B3-03",
+            "item": "Bi-Directional Flanged Roller Wheels & Bogies",
+            "spec": f"Ø{wheel_dia_mm} mm forged/cast steel rollers · Rail gauge {rail_gauge_mm} mm + locking pins",
+            "qty": 4,
+            "unit": "Nos",
+            "source": "Calculated",
+        },
+        {
+            "code": "B3-04",
+            "item": "Tank Lifting Lugs, Jacking Pads & Earthing Bosses",
+            "spec": f"4× crane lifting lugs + 4× jacking pads + 2× diagonal Cu/brass earthing pads (2× M{earth_bolt_m} holes each)",
+            "qty": 1,
+            "unit": "Set",
+            "source": "Calculated",
+        },
+        {
+            "code": "B3-05",
+            "item": "Welded Nozzles, Thermowell Pockets & Nameplate",
+            "spec": f"{num_banks * 2}× {nb_lbl} radiator nozzles, OTI/WTI pockets, {'inspection manhole Ø' + str(man_dia_mm) + ' mm, ' if has_manhole else ''}SS 304 rating plate",
+            "qty": 1,
+            "unit": "Set",
+            "source": "Calculated",
+        },
+    ]
+
+    # ── BAY 4: COOLING, BUSHINGS, PROTECTION & OIL (TRIGGER-DRIVEN) ──
+    hv_class_kv = 12 if hv_kv <= 12 else (24 if hv_kv <= 24 else (36 if hv_kv <= 36 else (72.5 if hv_kv <= 72.5 else (145 if hv_kv <= 145 else (245 if hv_kv <= 245 else 420)))))
+    hv_type_str = "EHV OIP Condenser + Corona Ring" if hv_kv >= 110 else ("OIP Condenser" if hv_kv >= 60 else "Outdoor Porcelain + Arcing Horn")
+    lv_term_qty = (2 if is_dual_lv else 1) if is_high_current_lv else (6 if is_dual_lv else (3 + (1 if has_lv_n else 0)))
+    lv_term_spec = (
+        f"High-current LV Bus-Duct ({lv_kv:g} kV · ~{int(round(lv_line_per_sec_a)):,} A/sec · Cu palm flags)"
+        if is_high_current_lv
+        else f"{'1.1' if lv_kv <= 1.1 else f'{lv_kv:g}'} kV Porcelain Bushings ({'2×3-Ph' if is_dual_lv else ('3-Ph + 2n' if has_lv_n else '3-Ph')})"
+    )
+    fan_count = int(rad_info.get("fan_count", 0))
+    fan_dia = int(round(float(rad_info.get("fan_dia_mm", 450))))
+
+    bay4_items = [
+        {
+            "code": "B4-01",
+            "item": f"Pressed-Steel Radiator Banks ({cooling})",
+            "spec": f"{num_banks} banks × {fins_per_bank} fins ({panel_w}×{rad_cc} mm C-C) · {nb_lbl} headers, lifting eyes & anti-vib tie-bars",
+            "qty": round(rad_wt, 1),
+            "unit": "kg",
+            "source": "Calculated",
+        },
+        {
+            "code": "B4-02",
+            "item": f"Radiator Isolation Butterfly Valves ({nb_lbl})",
+            "spec": f"Wafer shutoff valves (Ø{nb_od} mm bore) with companion flanges, red levers & bleed/drain brass plugs",
+            "qty": num_banks * 2,
+            "unit": "Nos",
+            "source": "Calculated",
+        },
+        {
+            "code": "B4-03",
+            "item": f"HV Bushings ({hv_class_kv:g} kV · {bil_kv:.0f} kV BIL)",
+            "spec": f"{hv_type_str}{' (incl. 1N neutral bushing)' if has_hv_n else ' (3-Ph)'}",
+            "qty": hv_bush_qty,
+            "unit": "Nos",
+            "source": "Calculated",
+        },
+        {
+            "code": "B4-04",
+            "item": "LV Terminals / Bus-Duct Assembly",
+            "spec": lv_term_spec,
+            "qty": lv_term_qty,
+            "unit": "Bank" if is_high_current_lv else "Nos",
+            "source": "Calculated",
+        },
+        {
+            "code": "B4-05",
+            "item": "On-Load Tap Changer (OLTC) + Drive Cabinet" if has_oltc else "Off-Circuit Tap Switch (OCTS)",
+            "spec": (
+                f"{hv_class_kv:g} kV motorized 17-step OLTC, OSR surge relay & -X drive cabinet (Verify make vs. GTP)"
+                if has_oltc
+                else f"{hv_class_kv:g} kV 3-phase 5-position (±5% in 2.5% steps) manual rotary switch + padlock handle"
+            ),
+            "qty": 1,
+            "unit": "Set",
+            "source": "Std Default (Verify GTP)",
+        },
+        {
+            "code": "B4-06",
+            "item": "Buchholz Relay, PRD & MOG Protection Suite",
+            "spec": f"8° sloped Buchholz relay + curved gooseneck pipe + shutoff valve, spring PRD w/ flag, Ø150 mm MOG dial",
+            "qty": 1,
+            "unit": "Set",
+            "source": "Calculated",
+        },
+        {
+            "code": "B4-07",
+            "item": "Silica-Gel Dehydrating Breather(s) & Curved Pipes",
+            "spec": f"{'2× (Main + OLTC compartment)' if has_oltc else '1× (Main tank)'} eye-level breather w/ oil-seal cup, brass union & clamps",
+            "qty": 2 if has_oltc else 1,
+            "unit": "Sets",
+            "source": "Calculated",
+        },
+        {
+            "code": "B4-08",
+            "item": "Marshalling Box (IP55) + WTI / OTI Gauges",
+            "spec": "+X side enclosure w/ Oil & Winding Temp Indicator dials, alarm/trip contacts, heater & terminal blocks",
+            "qty": 1,
+            "unit": "Set",
+            "source": "Std Default (Verify GTP)",
+        },
+        {
+            "code": "B4-09",
+            "item": "Drain T-Manifold, Filter & Sampling Valves",
+            "spec": f"Bottom NB{drain_port_mm} brass gate valve + T-manifold + sampling/moisture port, top filter valve & conservator sump drain",
+            "qty": 1,
+            "unit": "Set",
+            "source": "Calculated",
+        },
+        {
+            "code": "B4-10",
+            "item": "Insulating Fluid (Ester — Verify Spec)" if is_ester else "Insulating Transformer Oil (IS 335 / IEC 60296)",
+            "spec": f"Main tank ({oil_info['main_tank_oil_l']} L) + Radiators ({oil_info['radiator_oil_l']} L) + Conservator fill + 5% margin",
+            "qty": oil_qty_l,
+            "unit": "L",
+            "source": "Calculated",
+        },
+    ]
+    if has_fans and fan_count > 0:
+        bay4_items.insert(2, {
+            "code": "B4-02A",
+            "item": "ONAF Cooling Fans + Wire-Mesh Safety Guards",
+            "spec": f"Ø{fan_dia} mm axial blowers w/ concentric finger-safe grilles, weatherproof motors & fan control switches",
+            "qty": fan_count,
+            "unit": "Nos",
+            "source": "Calculated",
+        })
+    if has_pumps:
+        bay4_items.insert(3 if (has_fans and fan_count > 0) else 2, {
+            "code": "B4-02B",
+            "item": f"Forced Oil Circulation Pumps ({cooling})",
+            "spec": f"Glandless oil pumps + drive motors & flow indicators{' + directed lower oil manifold' if cooling.startswith('OD') else ''}",
+            "qty": num_banks,
+            "unit": "Nos",
+            "source": "Calculated",
+        })
+
+    # ── BAY 5: STORES HARDWARE, GASKETS & PAINT KIT ──
+    m12_total = (
+        (hv_bush_qty * hv_turret_bolts if hv_turret_m == 12 else 0)
+        + (0 if is_high_current_lv else lv_term_qty * 6)
+        + (num_banks * 2 * 4 if rad_bolt_m == 12 else 0)
+        + 24  # conservator end-caps (2x12)
+        + 8   # conservator cover-rim legs (2x4)
+        + 20  # Buchholz & gooseneck flanges (2x6 + 2x4)
+        + 4   # bottom drain T-flange
+        + (10 if has_manhole else 0)
+        + (4 if earth_bolt_m == 12 else 0)
+        + (cover_bolt_count if cover_bolt_m == 12 else 0)
+    )
+    m16_total = (
+        (cover_bolt_count if cover_bolt_m == 16 else 0)
+        + (hv_bush_qty * hv_turret_bolts if hv_turret_m == 16 else 0)
+        + (num_banks * 2 * 4 if rad_bolt_m == 16 else 0)
+        + (4 if earth_bolt_m == 16 else 0)
+    )
+    m20_total = cover_bolt_count if cover_bolt_m == 20 else 0
+
+    bay5_items = [
+        {
+            "code": "B5-01",
+            "item": f"Top Cover Flange Bolt Set (M{cover_bolt_m})",
+            "spec": f"M{cover_bolt_m} hex bolts, nuts, plain & spring washers · Ø{cover_hole_mm} mm holes · Pitch ~{cover_bolt_pitch} mm",
+            "qty": cover_bolt_count,
+            "unit": "Sets",
+            "source": "Calculated",
+        },
+        {
+            "code": "B5-02",
+            "item": f"Turret, Radiator, Conservator & Fitting Fasteners",
+            "spec": f"HV turret ({hv_bush_qty}×{hv_turret_bolts}-M{hv_turret_m}, PCD Ø{hv_pcd_mm}), Rad valves ({num_banks * 8}-M{rad_bolt_m}, PCD Ø{rad_pcd}), Cons caps (24-M12, PCD Ø{cons_cap_pcd}), Buchholz (20-M12)",
+            "qty": f"M12:{m12_total} / M16:{m16_total}" + (f" / M20:{m20_total}" if m20_total else ""),
+            "unit": "Sets",
+            "source": "Calculated",
+        },
+        {
+            "code": "B5-03",
+            "item": "Oil-Resistant Nitrile Cork Gasket Kit (RC-70C)",
+            "spec": f"6–8 mm gaskets for cover ({cover_l}×{cover_w}), {'manhole, ' if has_manhole else ''}2× conservator caps, {hv_bush_qty}× HV, LV, {num_banks * 2}× rad valves & Buchholz",
+            "qty": 1,
+            "unit": "Kit",
+            "source": "Calculated",
+        },
+        {
+            "code": "B5-04",
+            "item": "Shot-Blasting, Primer & PU Finish Paint System",
+            "spec": "SA 2.5 blast, hot-oil internal varnish, 2× zinc-chromate/epoxy primer + 2× PU Battleship Grey (IS 5 Shade 631/632)",
+            "qty": paint_litres,
+            "unit": "L",
+            "source": "Std Default (Verify GTP)",
+        },
+        {
+            "code": "B5-05",
+            "item": "Welding & Shop Assembly Consumables",
+            "spec": "E7018 / MIG oil-tight seam wire, PTFE tape, thread sealant, cotton tying tape & drying-oven cycle",
+            "qty": 1,
+            "unit": "Lot",
+            "source": "Std Default (Verify GTP)",
+        },
+    ]
+
+    bays = [
+        {"bay_code": "BAY-1", "bay_name": "Bay 1 · Core Cutting & Stacking", "items": bay1_items},
+        {"bay_code": "BAY-2", "bay_name": "Bay 2 · Coil Winding & Insulation", "items": bay2_items},
+        {"bay_code": "BAY-3", "bay_name": "Bay 3 · MS Tank & Structural Fabrication", "items": bay3_items},
+        {"bay_code": "BAY-4", "bay_name": "Bay 4 · Cooling, Bushings, Protection & Oil", "items": bay4_items},
+        {"bay_code": "BAY-5", "bay_name": "Bay 5 · Stores Hardware, Gaskets & Paint Kit", "items": bay5_items},
+    ]
+
+    total_items = sum(len(b["items"]) for b in bays)
+    return {
+        "approval_banner": "PRELIMINARY — FOR ENGINEERING VERIFICATION BEFORE SHOP RELEASE",
+        "summary": {
+            "total_bays": len(bays),
+            "total_line_items": total_items,
+            "rating_kva": rating_kva,
+            "hv_kv": hv_kv,
+            "lv_kv": lv_kv,
+            "bil_kv": bil_kv,
+            "vector_group": vg_info["vg"],
+            "cooling_type": cooling,
+            "has_oltc": has_oltc,
+            "is_dual_lv": is_dual_lv,
+            "is_high_current_lv": is_high_current_lv,
+        },
+        "bays": bays,
     }
 
 
@@ -527,6 +1004,42 @@ def compute_thermal_and_tank(
             "delta_vs_ml_inr": round(cost_gap_inr, 0) if ml_total_cost > 0 else None,
             "delta_vs_ml_pct": round(cost_gap_pct, 1) if ml_total_cost > 0 else None,
         },
+        "shop_floor_kitting": _build_shop_floor_kitting_list(
+            spec=spec,
+            meta=meta,
+            manufacturing=manufacturing,
+            tank_info={
+                "inner_length_mm": tank_inner_l_mm,
+                "inner_width_mm": tank_inner_w_mm,
+                "inner_height_mm": tank_inner_h_mm,
+                "cover_outer_length_mm": cover_outer_l_mm,
+                "cover_outer_width_mm": cover_outer_w_mm,
+                "wall_thk_mm": wt,
+                "bottom_thk_mm": bt,
+                "cover_thk_mm": ct,
+                "flange_width_mm": fw,
+                "flange_thk_mm": ft,
+                "limb_pitch_mm": limb_pitch_mm,
+                "tank_with_structurals_kg": tank_with_struct_kg,
+                "conservator_steel_kg": cons_steel_kg,
+            },
+            rad_info={
+                "has_fans": has_fans,
+                "panel_width_mm": panel_width_mm,
+                "rad_cc_height_mm": rad_cc_h_mm,
+                **rad_layout,
+                "radiator_weight_kg": radiator_weight_kg,
+            },
+            oil_info={
+                "main_tank_oil_l": round(main_tank_oil_l, 1),
+                "radiator_oil_l": round(radiator_oil_l, 1),
+                "conservator_volume_l": round(conservator_vol_l, 1),
+                "conservator_dia_mm": cons_dia_mm,
+                "conservator_length_mm": cons_len_mm,
+                "total_oil_purchase_l": round(total_oil_qty_l, 1),
+            },
+            bil_clr=bil_clr,
+        ),
         "status": "PASS" if not flags else "REVIEW",
         "flags": flags,
     }

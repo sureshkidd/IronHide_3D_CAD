@@ -10,7 +10,7 @@ from datetime import datetime
 import html
 from io import BytesIO
 from typing import Any, Optional
-
+from pdf_page4_kitting import append_shop_floor_kitting_page
 from reportlab.graphics.shapes import Drawing, Group, Line, Polygon, Rect
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -747,6 +747,12 @@ def build_design_sheet_pdf(
         ))
         story.append(Spacer(1, 1.0 * mm))
         story.append(Paragraph(f"Page 3 / {total_pages}  |  {BRAND_TITLE} (Hybrid MLP+XGBoost v{model_ver})", small_style))
-
+    append_shop_floor_kitting_page(
+    story,
+    spec,
+    thermal_tank,
+    work_order=str(req.get("Work_Order", "DRAFT")),
+    customer=str(req.get("Customer", "Standard")),
+    )
     doc.build(story)
     return buf.getvalue()
