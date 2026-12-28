@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: transformer-Optimus Prime
+    name: transformer-optimus-prime
     runtime: python
     region: singapore          # closest to India; change to frankfurt/ohio if needed
     plan: standard             # standard gives 2 GB RAM — required for PyTorch + XGBoost
